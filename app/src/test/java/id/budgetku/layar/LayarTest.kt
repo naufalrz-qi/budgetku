@@ -9,6 +9,7 @@ import id.budgetku.data.JenisTransaksi
 import id.budgetku.data.Kategori
 import id.budgetku.data.Transaksi
 import id.budgetku.inti.InputDitolak
+import id.budgetku.inti.Periode
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -124,5 +125,40 @@ class TeksTest {
         assertEquals(listOf("jatuh tempo hari ini", "jatuh tempo besok", "3 hari lagi", "telat 2 hari"), listOf(0L, 1L, 3L, -2L).map {
             tempo(LocalDate.of(2026, 12, 5).plusDays(it), LocalDate.of(2026, 12, 5))
         })
+    }
+}
+
+class GrafikTest {
+    @Test
+    fun `angka skala pendek tapi tidak salah`() {
+        assertEquals(
+            listOf("0", "500", "2,5 rb", "250 rb", "1 jt", "1,5 jt", "12 jt", "2,5 M"),
+            listOf(0L, 500, 2_500, 250_000, 1_000_000, 1_500_000, 12_000_000, 2_500_000_000).map(::rupiahRingkas),
+        )
+    }
+
+    @Test
+    fun `puncak skala selalu cukup dan tidak jauh di atas batang tertinggi`() {
+        assertEquals(listOf(1L, 10L, 100_000L, 200_000L, 6_000_000L), listOf(0L, 9, 100_000, 100_001, 5_000_001).map(::puncakSkala))
+        listOf(1L, 7, 99, 12_345, 987_654_321, 999_999_999_999).forEach { assertTrue(puncakSkala(it) in it..it * 2) }
+    }
+
+    @Test
+    fun `kategori bawaan punya warna sendiri dan kategori baru tidak berubah warna`() {
+        assertEquals(Gaya(Ikon.Makan, Corak.JINGGA), gayaKategori("Makan dan minum", 1))
+        assertEquals(Ikon.Listrik, gayaKategori("Listrik dan air", 1).ikon)
+        assertEquals(Corak.NETRAL, gayaKategori("Biaya admin", 1).corak)
+        assertEquals("awalan kata saja", Ikon.Label, gayaKategori("Pembantu", 1).ikon)
+        assertEquals(gayaKategori("Kucing", 20), gayaKategori("Anabul", 20))
+        assertTrue((0L..30).none { gayaKategori("Kucing", it).corak == Corak.NETRAL })
+    }
+
+    @Test
+    fun `label rentang sebulan penuh memakai nama bulan`() {
+        val des = LocalDate.of(2025, 12, 1)
+        assertEquals("Des", labelRentang(Periode(des, des.plusDays(30))))
+        assertEquals("Desember 2025", namaRentang(Periode(des, des.plusDays(30))))
+        assertEquals("25 Nov", labelRentang(Periode(LocalDate.of(2025, 11, 25), LocalDate.of(2025, 12, 24))))
+        assertEquals("Sen", labelRentang(Periode(des, des)))
     }
 }

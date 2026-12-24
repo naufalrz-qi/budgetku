@@ -50,6 +50,7 @@ fun LayarBeranda(
     onTambahDompet: () -> Unit,
     onDompet: (Long) -> Unit,
     onSemuaTransaksi: () -> Unit,
+    onLaporan: () -> Unit,
     onLihat: (Long) -> Unit,
 ) {
     val tepi = Modifier.padding(horizontal = 20.dp)
@@ -81,6 +82,15 @@ fun LayarBeranda(
                 if (ringkasan.perluBackup) {
                     val kapan = ringkasan.backupTerakhir?.let { "Backup terakhir ${tanggalPendek(it)}." } ?: "Belum ada backup."
                     Peringatan("$kapan Kalau HP hilang, datanya ikut hilang.", onKlik = onBackup)
+                }
+            }
+        }
+
+        if (ringkasan.arus.masuk > 0 || ringkasan.arus.keluar > 0) {
+            item {
+                Column(tepi) {
+                    SubJudul("Uang bulan ini") { TextButton(onLaporan) { Text("Laporan") } }
+                    KartuArus(ringkasan.arus.masuk, ringkasan.arus.keluar, denganSisa = true)
                 }
             }
         }
@@ -123,7 +133,10 @@ private fun KartuJatah(jatah: Jatah, tingkat: TingkatAlert?, onBudget: () -> Uni
         else -> warna.primaryContainer to warna.onPrimaryContainer
     }
     Kartu(Modifier.clip(MaterialTheme.shapes.large).clickable(onClickLabel = "Ubah budget", onClick = onBudget), dasar, isi) {
-        Text(if (lewat) "Jatah hari ini lewat" else "Sisa jatah hari ini", style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (dasar != warna.primaryContainer) IkonPeringatan(genting = lewat || habis, ukuran = 22.dp)
+            Text(if (lewat) "Jatah hari ini lewat" else "Sisa jatah hari ini", style = MaterialTheme.typography.bodyMedium)
+        }
         Text(uang(kotlin.math.abs(jatah.sisaHariIni)), style = MaterialTheme.typography.headlineLarge, maxLines = 1)
         Meteran(
             if (jatah.jatahHariIni == 0L) 1f else jatah.terpakaiHariIni.toFloat() / jatah.jatahHariIni,
@@ -138,7 +151,6 @@ private fun KartuJatah(jatah: Jatah, tingkat: TingkatAlert?, onBudget: () -> Uni
 
 @Composable
 private fun KartuHutang(jadwal: JadwalBerikut, onBuka: () -> Unit, onBayar: () -> Unit) {
-    val telat = jadwal.tempo < LocalDate.now()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -153,7 +165,7 @@ private fun KartuHutang(jadwal: JadwalBerikut, onBuka: () -> Unit, onBayar: () -
         Column(Modifier.weight(1f)) {
             TeksRedup(judulPengingat(jadwal.hutang))
             Text(uang(jadwal.sisa), style = MaterialTheme.typography.titleLarge, maxLines = 1)
-            TeksRedup(tempo(jadwal.tempo).replaceFirstChar(Char::uppercase), genting = telat)
+            TeksTempo(jadwal.tempo)
         }
         TombolKedua(if (jadwal.hutang.arah == ArahHutang.HUTANG) "Bayar" else "Terima", Modifier.widthIn(max = 110.dp), onKlik = onBayar)
     }
@@ -169,12 +181,15 @@ private fun KartuDompet(dompet: SaldoDompet, onKlik: () -> Unit) {
             .clickable(onClick = onKlik)
             .heightIn(min = 72.dp)
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            dompet.nama, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IkonBulat(dompet.jenis.gaya.ikon, dompet.jenis.gaya.warna, 30.dp)
+            Text(
+                dompet.nama, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
         TeksNominal(uang(dompet.saldo), if (dompet.saldo < 0) MaterialTheme.colorScheme.error else Color.Unspecified)
     }
 }

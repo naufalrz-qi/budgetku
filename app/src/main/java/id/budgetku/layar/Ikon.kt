@@ -40,6 +40,26 @@ object Ikon {
     val Riwayat = garis("M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4.5l3 2")
     val Lonceng = garis("M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 21h4")
     val Buang = garis("M5 7h14M9.5 7V4.5h5V7M7 7l1 12.5h8L17 7")
+    val Bahaya = garis("M8 3.5h8l4.5 4.5v8L16 20.5H8L3.5 16V8zM12 8v4.5M12 15.8h.01")
+
+    // Kategori
+    val Makan = garis("M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-2.3 1.5-3.5 4.5-3.5 8v2.5H17")
+    val Mobil = garis("M4 16.5V12l2-5.5h12l2 5.5v4.5zM4 12h16M6 16.5V19M18 16.5V19M7.5 14.3h.01M16.5 14.3h.01")
+    val Belanja = garis("M5 8h14l1 12H4zM8.5 11V7a3.5 3.5 0 0 1 7 0v4")
+    val Sehat = garis("M12 20S3.5 15 3.5 9A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8.5 2c0 6-8.5 11-8.5 11zM12 10v5M9.5 12.5h5")
+    val Tiket = garis("M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM14 6v12")
+    val Listrik = garis("M13 3 5 13.5h6L10 21l8-10.5h-6z")
+    val Internet = garis("M3 9.5a13 13 0 0 1 18 0M6.3 13a8.3 8.3 0 0 1 11.4 0M9.5 16.3a3.6 3.6 0 0 1 5 0M12 19.5h.01")
+    val Buku = garis("M12 6.5c-2-1.5-5-2-8-2v13c3 0 6 .5 8 2 2-1.5 5-2 8-2v-13c-3 0-6 .5-8 2zM12 6.5v13")
+    val Koper = garis("M4 8h16v11.5H4zM9 8V5h6v3M4 13h16")
+    val Hadiah = garis("M4 9h16v4H4zM5.5 13v7.5h13V13M12 9v11.5M12 9S7 9 7 6.3C7 3.5 11 3.5 12 9zM12 9s5 0 5-2.7C17 3.5 13 3.5 12 9z")
+    val Nota = garis("M6 3.5v17l2-1.5 2 1.5 2-1.5 2 1.5 2-1.5 2 1.5v-17zM9 8h6M9 12h6")
+    val Titik = garis("M5 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M17 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0")
+
+    // Dompet
+    val Uang = garis("M3 6.5h18v11H3zM9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M6.3 12h.01M17.7 12h.01")
+    val Bank = garis("M4 9.5l8-5 8 5zM5 19.5h14M7 12.5V17M12 12.5V17M17 12.5V17")
+    val Ponsel = garis("M7 3h10v18H7zM11 17.8h2")
 
     private fun garis(jalur: String): ImageVector =
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

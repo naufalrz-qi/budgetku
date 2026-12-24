@@ -8,7 +8,7 @@ Status: **semua fitur versi 1.0 sudah ada**, tinggal diuji di HP.
 - **Dompet** dengan saldo otomatis, dan cocokkan saldo kalau angkanya beda dengan uang aslinya
 - **Budget** sebulan yang dibagi jadi jatah per hari, dengan peringatan sebelum lewat
 - **Hutang dan pinjaman**, sekali bayar atau dicicil, dengan pengingat sekitar pukul 09.00
-- **Laporan** per hari, minggu, bulan, atau rentang tanggal
+- **Laporan** per hari, minggu, bulan, atau rentang tanggal, dengan grafik masuk dan keluar, belanja harian dibanding jatah, serta porsi tiap kategori
 - **Backup** jadi satu file terkunci password, dan pulihkan di HP baru
 - **Kunci** PIN dan sidik jari, kode pemulihan, serta tombol untuk menyembunyikan semua nominal
 

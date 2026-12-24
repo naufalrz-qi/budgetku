@@ -86,7 +86,7 @@ private fun SatuHutang(baris: BarisHutang, onBuka: (Long) -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(hutang.pihak, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 baris.berikut?.let {
-                    TeksRedup("${uang(it.sisa)} ${tempo(it.tempo)}", genting = it.tempo < LocalDate.now())
+                    TeksTempo(it.tempo, "${uang(it.sisa)} ${tempo(it.tempo)}")
                 }
             }
             TeksNominal(uang(baris.ringkas.sisa))
@@ -172,7 +172,7 @@ fun LayarFormHutang(
             TeksRedup(if (akuBerhutang) "Uangnya masuk ke" else "Uangnya dari", Modifier.padding(start = 20.dp, top = 16.dp))
             BarisGeser {
                 nama.dompet.values.filter { !it.diarsipkan || it.id == isi.dompetId }.forEach { d ->
-                    Pilihan(d.nama, dipilih = d.id == isi.dompetId) { onUbah { it.copy(dompetId = d.id) } }
+                    Pilihan(d.nama, dipilih = d.id == isi.dompetId, gaya = d.jenis.gaya) { onUbah { it.copy(dompetId = d.id) } }
                 }
                 Pilihan("Hutang lama", dipilih = isi.dompetId == null) { onUbah { it.copy(dompetId = null) } }
             }
@@ -218,7 +218,7 @@ fun LembarBayar(
     }
     TeksRedup(if (akuBerhutang) "Bayar dari" else "Masuk ke", Modifier.padding(top = 12.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        dompet.filter { !it.diarsipkan }.forEach { d -> Pilihan(d.nama, dipilih = d.id == dompetId) { dompetId = d.id; onBerubah() } }
+        dompet.filter { !it.diarsipkan }.forEach { d -> Pilihan(d.nama, dipilih = d.id == dompetId, gaya = d.jenis.gaya) { dompetId = d.id; onBerubah() } }
     }
     if (akuBerhutang) {
         IsianUang("Bunga atau denda (boleh kosong)", denda, Modifier.padding(top = 8.dp)) { denda = it; onBerubah() }

@@ -10,6 +10,7 @@ import id.budgetku.data.Kategori
 import id.budgetku.data.LogAktivitas
 import id.budgetku.data.TingkatAlert
 import id.budgetku.data.Transaksi
+import id.budgetku.inti.Periode
 import id.budgetku.inti.Rupiah
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -79,6 +80,8 @@ private val HARI_TANGGAL = DateTimeFormatter.ofPattern("EEEE, d MMM", INDONESIA)
 private val HARI_TANGGAL_TAHUN = DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", INDONESIA)
 private val TANGGAL = DateTimeFormatter.ofPattern("d MMM", INDONESIA)
 private val TANGGAL_TAHUN = DateTimeFormatter.ofPattern("d MMM yyyy", INDONESIA)
+private val NAMA_HARI = DateTimeFormatter.ofPattern("EEE", INDONESIA)
+private val NAMA_BULAN = DateTimeFormatter.ofPattern("MMM", INDONESIA)
 private val BULAN_TAHUN = DateTimeFormatter.ofPattern("MMMM yyyy", INDONESIA)
 
 /** "Hari ini", "Kemarin", atau "Sabtu, 5 Des". Tahunnya ditulis kalau berbeda dengan tahun ini. */
@@ -98,6 +101,43 @@ fun tanggalPendek(tanggal: LocalDate, hariIni: LocalDate = LocalDate.now()): Str
     (if (tanggal.year == hariIni.year) TANGGAL else TANGGAL_TAHUN).format(tanggal)
 
 fun namaBulan(tanggal: LocalDate): String = BULAN_TAHUN.format(tanggal)
+
+fun namaHari(tanggal: LocalDate): String = NAMA_HARI.format(tanggal)
+
+/** "Desember 2026", "Hari ini", atau "1 Des – 7 Des". */
+fun namaRentang(r: Periode): String = when {
+    r.awal == r.akhir -> kapan(r.awal)
+    r.sebulanPenuh -> namaBulan(r.awal)
+    else -> "${tanggalPendek(r.awal)} \u2013 ${tanggalPendek(r.akhir)}"
+}
+
+/** Versi paling pendek untuk di bawah grafik: "Des", "Sen", atau tanggal mulainya. */
+fun labelRentang(r: Periode): String = when {
+    r.awal == r.akhir -> namaHari(r.awal)
+    r.sebulanPenuh -> NAMA_BULAN.format(r.awal)
+    else -> TANGGAL.format(r.awal)
+}
+
+private val Periode.sebulanPenuh get() = awal.dayOfMonth == 1 && akhir == awal.plusMonths(1).minusDays(1)
+
+/** Untuk skala grafik: "1,5 jt" atau "250 rb". Angka pastinya selalu ditulis lengkap di tempat lain. */
+fun rupiahRingkas(nominal: Long): String {
+    val (pembagi, satuan) = when {
+        nominal >= 1_000_000_000 -> 1_000_000_000L to " M"
+        nominal >= 1_000_000 -> 1_000_000L to " jt"
+        nominal >= 1_000 -> 1_000L to " rb"
+        else -> 1L to ""
+    }
+    val persepuluh = nominal * 10 / pembagi
+    return "${persepuluh / 10}" + (if (persepuluh % 10 == 0L) "" else ",${persepuluh % 10}") + satuan
+}
+
+/** Angka bulat terdekat yang tidak lebih kecil dari [terbesar], dipilih supaya setengahnya juga enak dibaca. */
+fun puncakSkala(terbesar: Long): Long {
+    var satuan = 1L
+    while (satuan * 10 < terbesar) satuan *= 10
+    return satuan * listOf(1, 2, 3, 4, 6, 8, 10).first { it * satuan >= terbesar }
+}
 
 fun tempo(tanggal: LocalDate, hariIni: LocalDate = LocalDate.now()): String =
     when (val hari = ChronoUnit.DAYS.between(hariIni, tanggal)) {

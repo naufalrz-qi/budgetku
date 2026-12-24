@@ -90,7 +90,7 @@ fun LayarKategori(
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp)) {
             items(daftar, key = { it.id }) { k ->
                 val keterangan = if (k.diarsipkan) "Diarsipkan" else k.sifat?.teks
-                Baris(k.nama, keterangan, { onBuka(k, arah) }) { IkonLanjut() }
+                Baris(k.nama, keterangan, { onBuka(k, arah) }, gaya = gayaKategori(k.nama, k.id)) { IkonLanjut() }
             }
         }
     }

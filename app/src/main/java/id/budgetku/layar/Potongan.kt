@@ -33,6 +33,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
@@ -49,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -60,6 +63,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import id.budgetku.data.SaldoDompet
 import id.budgetku.inti.Rupiah
@@ -123,6 +127,8 @@ fun Baris(
     onKlik: (() -> Unit)? = null,
     ikon: ImageVector? = null,
     genting: Boolean = false,
+    /** Ikon berwarna, menggantikan [ikon]. */
+    gaya: Gaya? = null,
     kanan: @Composable () -> Unit = {},
 ) {
     Row(
@@ -130,12 +136,12 @@ fun Baris(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .then(if (onKlik == null) Modifier else Modifier.clickable(onClick = onKlik))
-            .heightIn(min = if (ikon == null) 52.dp else 60.dp)
+            .heightIn(min = if (ikon == null && gaya == null) 52.dp else 60.dp)
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (ikon != null) IkonBulat(ikon)
+        if (gaya != null) IkonBulat(gaya.ikon, gaya.warna) else if (ikon != null) IkonBulat(ikon)
         Column(Modifier.weight(1f)) {
             Text(judul, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!keterangan.isNullOrEmpty()) TeksRedup(keterangan, genting = genting)
@@ -145,11 +151,16 @@ fun Baris(
 }
 
 @Composable
-private fun IkonBulat(ikon: ImageVector) {
+fun IkonBulat(ikon: ImageVector, warna: Color = Color.Unspecified, ukuran: Dp = 42.dp) {
+    val tema = MaterialTheme.colorScheme
     Box(
-        Modifier.size(42.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape),
+        Modifier.size(ukuran).background(if (warna.isSpecified) warna.copy(alpha = 0.16f) else tema.surfaceContainer, CircleShape),
         contentAlignment = Alignment.Center,
-    ) { Icon(ikon, contentDescription = null, modifier = Modifier.size(20.dp)) }
+    ) {
+        // Dicampur sedikit dengan warna teks, supaya kuning dan warna muda lain tetap terbaca di atas dasarnya.
+        val garis = if (warna.isSpecified) lerp(warna, tema.onSurface, 0.25f) else LocalContentColor.current
+        Icon(ikon, contentDescription = null, tint = garis, modifier = Modifier.size(ukuran * 0.5f))
+    }
 }
 
 @Composable
@@ -174,7 +185,7 @@ fun BarisSakelar(judul: String, keterangan: String, nyala: Boolean, onUbah: (Boo
 
 @Composable
 fun BarisDompet(dompet: SaldoDompet, onKlik: () -> Unit) {
-    Baris(dompet.nama, dompet.jenis.teks, onKlik, Ikon.Dompet) {
+    Baris(dompet.nama, dompet.jenis.teks, onKlik, gaya = dompet.jenis.gaya) {
         TeksNominal(uang(dompet.saldo), if (dompet.saldo < 0) MaterialTheme.colorScheme.error else Color.Unspecified)
     }
 }
@@ -234,18 +245,58 @@ fun Peringatan(teks: String, genting: Boolean = false, onKlik: (() -> Unit)? = n
             .background(if (genting) warna.errorContainer else warna.tertiaryContainer)
             .then(if (onKlik == null) Modifier else Modifier.clickable(onClick = onKlik))
             .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val isi = if (genting) warna.onErrorContainer else warna.onTertiaryContainer
-        Icon(Ikon.Awas, contentDescription = null, tint = isi, modifier = Modifier.size(20.dp))
+        IkonPeringatan(genting)
         Text(teks, Modifier.weight(1f), color = isi, style = MaterialTheme.typography.bodyMedium)
         if (onKlik != null) Icon(Ikon.Lanjut, contentDescription = null, tint = isi, modifier = Modifier.size(18.dp))
     }
 }
 
 /** Batang tipis. [bagian] 0 sampai 1, dan yang lebih dianggap penuh. */
+@Composable
+fun IkonPeringatan(genting: Boolean, ukuran: Dp = 30.dp) {
+    val warna = LocalWarna.current
+    Box(
+        Modifier.size(ukuran).background(if (genting) warna.bahaya else warna.awas, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (genting) Ikon.Bahaya else Ikon.Awas, contentDescription = null,
+            tint = if (genting) Color.White else Color(0xFF111816), modifier = Modifier.size(ukuran * 0.6f),
+        )
+    }
+}
+
+/** Status pendek di samping teks lain, misalnya "Telat 2 hari". [genting] merah, selain itu kuning. */
+@Composable
+fun Lencana(teks: String, genting: Boolean, modifier: Modifier = Modifier) {
+    val warna = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .background(if (genting) warna.errorContainer else warna.tertiaryContainer, CircleShape)
+            .padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IkonPeringatan(genting, 18.dp)
+        Text(
+            teks, color = if (genting) warna.onErrorContainer else warna.onTertiaryContainer,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+/** Yang telat merah, tiga hari terakhir sebelum jatuh tempo kuning, dan sisanya teks biasa. */
+@Composable
+fun TeksTempo(tanggal: LocalDate, teks: String = tempo(tanggal).replaceFirstChar(Char::uppercase)) {
+    val hariIni = LocalDate.now()
+    if (tanggal > hariIni.plusDays(3)) TeksRedup(teks) else Lencana(teks, tanggal < hariIni, Modifier.padding(top = 4.dp))
+}
+
 @Composable
 fun Meteran(
     bagian: Float,
@@ -275,18 +326,19 @@ fun PesanGalat(pesan: String?, modifier: Modifier = Modifier) {
 
 /** Satu pilihan dari beberapa, misalnya kategori atau dompet. */
 @Composable
-fun Pilihan(teks: String, dipilih: Boolean, ikon: ImageVector? = null, onPilih: () -> Unit) {
+fun Pilihan(teks: String, dipilih: Boolean, ikon: ImageVector? = null, gaya: Gaya? = null, onPilih: () -> Unit) {
     FilterChip(
         selected = dipilih,
         onClick = onPilih,
         label = { Text(teks, style = MaterialTheme.typography.titleSmall, maxLines = 1) },
-        leadingIcon = ikon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)) } },
+        leadingIcon = (gaya?.ikon ?: ikon)?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)) } },
         shape = CircleShape,
         border = null,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             labelColor = MaterialTheme.colorScheme.onSurface,
-            iconColor = MaterialTheme.colorScheme.onSurface,
+            iconColor = gaya?.let { lerp(it.warna, MaterialTheme.colorScheme.onSurface, 0.25f) } ?: MaterialTheme.colorScheme.onSurface,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
             selectedContainerColor = MaterialTheme.colorScheme.primary,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
         ),

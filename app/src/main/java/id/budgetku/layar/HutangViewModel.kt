@@ -101,7 +101,7 @@ class HutangViewModel(
             simpan = {
                 val hutang = kini.jadiHutang()
                 if (kini.id == null) buku.catatHutang(hutang) else buku.ubahHutang(kini.id, hutang)
-                Kabar(utama.denganPeringatan("Hutang tersimpan.", hutang.dompetId))
+                utama.denganPeringatan(Kabar("Hutang tersimpan."), hutang.dompetId)
             },
             berhasil = { kabar ->
                 utama.tutup(Tempat.FormHutang)

@@ -109,7 +109,7 @@ class BudgetViewModel(private val buku: BukuKas, private val utama: UtamaViewMod
                     peringatan = tanya
                 } else {
                     utama.tutup(Tempat.Budget)
-                    viewModelScope.launch { utama.kabari(Kabar(utama.denganPeringatan("Budget tersimpan."))) }
+                    viewModelScope.launch { utama.kabari(utama.denganPeringatan(Kabar("Budget tersimpan."))) }
                 }
             },
         )

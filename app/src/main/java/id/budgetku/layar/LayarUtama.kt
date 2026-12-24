@@ -1,6 +1,7 @@
 package id.budgetku.layar
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,11 +21,15 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,13 +45,53 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.budgetku.BudgetkuApp
 import id.budgetku.Pengingat
+import id.budgetku.data.TingkatAlert
 import kotlinx.coroutines.flow.collectLatest
+
+private class IsiKabar(
+    override val message: String,
+    override val actionLabel: String?,
+    override val duration: SnackbarDuration,
+    val tingkat: TingkatAlert?,
+) : SnackbarVisuals {
+    override val withDismissAction = false
+}
+
+/** Kabar biasa gelap. Yang berisi peringatan memakai warna dan ikon yang sama dengan peringatan di Beranda. */
+@Composable
+private fun KabarBawah(kabar: SnackbarData) {
+    val warna = MaterialTheme.colorScheme
+    val tingkat = (kabar.visuals as? IsiKabar)?.tingkat
+    val (dasar, isi) = when (tingkat) {
+        TingkatAlert.MERAH -> warna.errorContainer to warna.onErrorContainer
+        TingkatAlert.KUNING -> warna.tertiaryContainer to warna.onTertiaryContainer
+        null -> warna.inverseSurface to warna.inverseOnSurface
+    }
+    Snackbar(
+        modifier = Modifier.padding(12.dp),
+        action = kabar.visuals.actionLabel?.let { teks ->
+            {
+                TextButton(kabar::performAction) {
+                    Text(teks, color = if (tingkat == null) warna.inversePrimary else isi, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+        containerColor = dasar,
+        contentColor = isi,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (tingkat != null) IkonPeringatan(tingkat == TingkatAlert.MERAH)
+            Text(kabar.visuals.message)
+        }
+    }
+}
 
 /** Semua layar setelah aplikasi terbuka: menentukan halaman mana yang tampil dan menyambungkan tombolnya. */
 @Composable
@@ -68,9 +113,12 @@ fun LayarUtama(aplikasi: BudgetkuApp, pemilih: Pemilih) {
         utama.kabar.collectLatest { kabar ->
             val singkat = kabar.tombol == null && kabar.teks.length < 40
             val hasil = snackbar.showSnackbar(
-                message = if (sensorKini) tutupNominal(kabar.teks) else kabar.teks,
-                actionLabel = kabar.tombol,
-                duration = if (singkat) SnackbarDuration.Short else SnackbarDuration.Long,
+                IsiKabar(
+                    message = if (sensorKini) tutupNominal(kabar.teks) else kabar.teks,
+                    actionLabel = kabar.tombol,
+                    duration = if (singkat) SnackbarDuration.Short else SnackbarDuration.Long,
+                    tingkat = kabar.tingkat,
+                ),
             )
             if (hasil == SnackbarResult.ActionPerformed) kabar.aksi()
         }
@@ -97,7 +145,7 @@ fun LayarUtama(aplikasi: BudgetkuApp, pemilih: Pemilih) {
         val ingatan = rememberSaveableStateHolder()
         Scaffold(
             bottomBar = { if (tempat in TAB) BarBawah(tempat, onPilih = utama::keTab, onCatat = catat::mulaiBaru) },
-            snackbarHost = { SnackbarHost(snackbar) },
+            snackbarHost = { SnackbarHost(snackbar) { KabarBawah(it) } },
         ) { batas ->
             Box(Modifier.padding(batas).consumeWindowInsets(batas)) {
                 ingatan.SaveableStateProvider(tempat.toString()) { Halaman(tempat, aplikasi, pemilih, nama, utama, catat) }
@@ -150,6 +198,7 @@ private fun Halaman(
                 onTambahDompet = utama::dompetBaru,
                 onDompet = { utama.buka(Tempat.Dompet(it)) },
                 onSemuaTransaksi = { utama.keTab(Tempat.Transaksi) },
+                onLaporan = { utama.keTab(Tempat.Laporan) },
                 onLihat = utama::lihat,
             )
         }

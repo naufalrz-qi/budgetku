@@ -157,7 +157,7 @@ class CatatViewModel(
                     pindah -> "Uang dipindahkan."
                     else -> "Tersimpan."
                 }
-                Kabar(utama.denganPeringatan(teks, isi.dompetId, isi.dompetTujuanId), "Lihat") { utama.lihat(id) }
+                utama.denganPeringatan(Kabar(teks, "Lihat") { utama.lihat(id) }, isi.dompetId, isi.dompetTujuanId)
             },
             berhasil = { kabar ->
                 tersimpanPada = SystemClock.elapsedRealtime()

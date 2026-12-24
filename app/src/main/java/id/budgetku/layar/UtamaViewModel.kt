@@ -17,6 +17,7 @@ import id.budgetku.data.Ringkasan
 import id.budgetku.data.SaldoDompet
 import id.budgetku.data.SetelanBudget
 import id.budgetku.data.SifatKategori
+import id.budgetku.data.TingkatAlert
 import id.budgetku.data.Transaksi
 import id.budgetku.inti.InputDitolak
 import id.budgetku.inti.Rupiah
@@ -86,8 +87,17 @@ sealed interface Lembar {
 /** Satu baris di daftar hutang. [berikut] null berarti sudah lunas. */
 data class BarisHutang(val ringkas: HutangRingkas, val berikut: JadwalBerikut?)
 
-/** Pesan singkat di bagian bawah layar, boleh dengan satu tombol. */
-class Kabar(val teks: String, val tombol: String? = null, val aksi: () -> Unit = {})
+/**
+ * Pesan singkat di bagian bawah layar, boleh dengan satu tombol.
+ *
+ * @param tingkat terisi kalau isinya juga peringatan, supaya warnanya beda dari kabar biasa.
+ */
+data class Kabar(
+    val teks: String,
+    val tombol: String? = null,
+    val tingkat: TingkatAlert? = null,
+    val aksi: () -> Unit = {},
+)
 
 /** Navigasi dan semua aksi di luar layar catat. Layar catat punya CatatViewModel sendiri. */
 class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas) : ViewModel() {
@@ -226,22 +236,25 @@ class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas
         simpanLembar {
             buku.hapus(t.id)
             val teks = if (biayaAdmin > 0) "Dihapus bersama biaya adminnya." else "Transaksi dihapus."
-            Kabar(denganPeringatan(teks, t.dompetId, t.dompetTujuanId), "Urungkan") { pulihkan(t.id) }
+            denganPeringatan(Kabar(teks, "Urungkan") { pulihkan(t.id) }, t.dompetId, t.dompetTujuanId)
         }
     }
 
     fun pulihkan(id: Long) = langsung {
         val t = db.transaksiDao().ambil(id)
         buku.pulihkan(id)
-        Kabar(denganPeringatan("Transaksi dipulihkan.", t?.dompetId, t?.dompetTujuanId))
+        denganPeringatan(Kabar("Transaksi dipulihkan."), t?.dompetId, t?.dompetTujuanId)
     }
 
     /** Aturan PRD: saldo minus diizinkan dengan peringatan, dan alert budget muncul satu kali per tingkat. */
-    suspend fun denganPeringatan(teks: String, vararg dompetId: Long?): String {
-        val alert = buku.alertBaru().sortedByDescending { it.tingkat }.take(2).map { "${it.kalimat}." }
+    suspend fun denganPeringatan(kabar: Kabar, vararg dompetId: Long?): Kabar {
+        val alert = buku.alertBaru().sortedByDescending { it.tingkat }.take(2)
         val minus = dompetId.filterNotNull().mapNotNull { db.dompetDao().saldo(it) }.find { it.saldo < 0 }
             ?.let { "Saldo ${it.nama} jadi minus, mungkin ada pemasukan yang belum dicatat." }
-        return (listOf(teks) + alert + listOfNotNull(minus)).joinToString(" ")
+        return kabar.copy(
+            teks = (listOf(kabar.teks) + alert.map { "${it.kalimat}." } + listOfNotNull(minus)).joinToString(" "),
+            tingkat = alert.firstOrNull()?.tingkat ?: if (minus != null) TingkatAlert.KUNING else null,
+        )
     }
 
     // ---------- Dompet ----------
@@ -268,7 +281,7 @@ class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas
         val lama = (_lembar.value as? Lembar.FormDompet ?: return).dompet
         simpanLembar {
             if (lama == null) buku.tambahDompet(nama, jenis, saldoAwal) else buku.ubahDompet(lama.id, nama, jenis, saldoAwal)
-            Kabar(denganPeringatan("Dompet tersimpan.", lama?.id))
+            denganPeringatan(Kabar("Dompet tersimpan."), lama?.id)
         }
     }
 
@@ -323,7 +336,7 @@ class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas
         simpanLembar {
             buku.bayarHutang(hutang.id, nominal, dompetId, bungaDanDenda)
             val sisa = db.hutangDao().ambil(hutang.id)?.sisa ?: 0
-            Kabar(denganPeringatan(if (sisa == 0L) "Lunas." else "Tersimpan. Sisanya ${Rupiah.tulis(sisa)}.", dompetId))
+            denganPeringatan(Kabar(if (sisa == 0L) "Lunas." else "Tersimpan. Sisanya ${Rupiah.tulis(sisa)}."), dompetId)
         }
     }
 

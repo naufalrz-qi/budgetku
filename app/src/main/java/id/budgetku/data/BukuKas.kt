@@ -76,7 +76,14 @@ data class Ringkasan(
     val pengingatLain: List<JadwalBerikut>,
     val backupTerakhir: LocalDate?,
     val perluBackup: Boolean,
+    /** Periode sekarang, untuk semua dompet. */
+    val arus: Arus,
 )
+
+/** Uang masuk dan keluar di satu rentang. Pindah uang dan hutang tidak ikut, sama seperti di laporan. */
+data class Arus(val rentang: Periode, val masuk: Long, val keluar: Long) {
+    val selisih get() = masuk - keluar
+}
 
 data class Laporan(
     val masuk: Long,
@@ -84,6 +91,9 @@ data class Laporan(
     /** Mutasi dan penyesuaian hanya informasi, tidak ikut di [selisih]. */
     val mutasi: Long,
     val penyesuaian: Long,
+    /** Uang hutang yang diterima dan dibayarkan. Juga hanya informasi. */
+    val hutangMasuk: Long,
+    val hutangKeluar: Long,
     val masukPerKategori: List<TotalKategori>,
     val keluarPerKategori: List<TotalKategori>,
     val keluarPerHari: List<TotalHari>,
@@ -538,6 +548,7 @@ class BukuKas(
             pengingatLain = jadwal.drop(1).filter { Cicilan.perluDiingatkan(hariIni, it.tempo) },
             backupTerakhir = backup,
             perluBackup = sejak != null && sejak.plusDays(JARAK_BACKUP) < hariIni,
+            arus = arus(listOf(periode(hariIni))).single(),
         )
     }
 
@@ -554,6 +565,21 @@ class BukuKas(
 
     // ---------- Laporan ----------
 
+    /** Satu [Arus] untuk tiap [rentang], urutannya sama. Dipakai grafik yang membandingkan beberapa bulan. */
+    suspend fun arus(rentang: List<Periode>, dompetId: Long? = null): List<Arus> = db.withReadTransaction {
+        rentang.map { r ->
+            val total = db.transaksiDao().totalPerJenis(r.awal.toString(), r.akhir.toString(), dompetId).associate { it.jenis to it.total }
+            Arus(r, total[JenisTransaksi.MASUK] ?: 0, total[JenisTransaksi.KELUAR] ?: 0)
+        }
+    }
+
+    /** Jatah belanja harian kalau dibagi rata sebulan penuh. null berarti budgetnya belum diisi. */
+    suspend fun jatahRata(hari: LocalDate): Long? = db.withReadTransaction {
+        bacaBudget(hari)?.let { (periode, b) ->
+            if (b.jatahTetap > 0) b.jatahTetap else (b.total - budgetTetap(b)) / periode.sisaHari(periode.awal)
+        }
+    }
+
     suspend fun laporan(awal: LocalDate, akhir: LocalDate, dompetId: Long? = null): Laporan {
         tolakJika(akhir < awal) { "Tanggal akhir harus setelah tanggal awal." }
         val a = awal.toString()
@@ -567,6 +593,8 @@ class BukuKas(
                 keluar = jumlah(JenisTransaksi.KELUAR),
                 mutasi = jumlah(JenisTransaksi.MUTASI),
                 penyesuaian = jumlah(JenisTransaksi.PENYESUAIAN_TAMBAH) - jumlah(JenisTransaksi.PENYESUAIAN_KURANG),
+                hutangMasuk = jumlah(JenisTransaksi.HUTANG_MASUK),
+                hutangKeluar = jumlah(JenisTransaksi.HUTANG_KELUAR),
                 masukPerKategori = dao.totalPerKategori(JenisTransaksi.MASUK, a, z, dompetId),
                 keluarPerKategori = dao.totalPerKategori(JenisTransaksi.KELUAR, a, z, dompetId),
                 keluarPerHari = dao.totalPerHari(a, z, dompetId),

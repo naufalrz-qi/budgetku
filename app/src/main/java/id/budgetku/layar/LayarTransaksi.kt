@@ -105,17 +105,16 @@ fun LazyListScope.daftarTransaksi(
 fun SatuTransaksi(t: Transaksi, nama: Nama, keterangan: String, dilihatDari: Long? = null, onLihat: (Long) -> Unit) {
     val arah = arahUang(t, dilihatDari)
     val tanda = if (arah > 0) "+" else if (arah < 0) "\u2212" else ""
-    Baris(nama.judul(t), keterangan, { onLihat(t.id) }, ikonTransaksi(t)) {
+    Baris(nama.judul(t), keterangan, { onLihat(t.id) }, gaya = gayaTransaksi(t, nama)) {
         TeksNominal(tanda + uang(t.nominal), if (arah > 0) MaterialTheme.colorScheme.primary else Color.Unspecified)
     }
 }
 
-private fun ikonTransaksi(t: Transaksi) = when (t.jenis) {
-    JenisTransaksi.MASUK -> Ikon.UangMasuk
-    JenisTransaksi.KELUAR -> Ikon.UangKeluar
-    JenisTransaksi.MUTASI -> Ikon.Pindah
-    JenisTransaksi.HUTANG_MASUK, JenisTransaksi.HUTANG_KELUAR -> Ikon.Orang
-    JenisTransaksi.PENYESUAIAN_TAMBAH, JenisTransaksi.PENYESUAIAN_KURANG -> Ikon.Timbang
+private fun gayaTransaksi(t: Transaksi, nama: Nama): Gaya = when (t.jenis) {
+    JenisTransaksi.MASUK, JenisTransaksi.KELUAR -> gayaKategori(nama.kategori[t.kategoriId]?.nama.orEmpty(), t.kategoriId ?: 0)
+    JenisTransaksi.MUTASI -> Gaya(Ikon.Pindah, Corak.NETRAL)
+    JenisTransaksi.HUTANG_MASUK, JenisTransaksi.HUTANG_KELUAR -> Gaya(Ikon.Orang, Corak.UNGU)
+    JenisTransaksi.PENYESUAIAN_TAMBAH, JenisTransaksi.PENYESUAIAN_KURANG -> Gaya(Ikon.Timbang, Corak.NETRAL)
 }
 
 /** Transaksi dan hutang yang dihapus dalam 30 hari terakhir. */

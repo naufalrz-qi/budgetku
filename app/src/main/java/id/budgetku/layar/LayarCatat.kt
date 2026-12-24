@@ -110,7 +110,7 @@ fun LayarCatat(
             BarisGeser(Modifier.padding(top = 4.dp)) {
                 Pilihan(kapan(isi.tanggal), dipilih = false, Ikon.Kalender) { pilihTanggal = true }
                 Pilihan(isi.catatan.ifEmpty { "Catatan" }.take(18), dipilih = false, onPilih = onRincian)
-                Pilihan(if (isi.foto.isEmpty()) "Foto" else "${isi.foto.size} foto", dipilih = false, Ikon.Kamera, onRincian)
+                Pilihan(if (isi.foto.isEmpty()) "Foto" else "${isi.foto.size} foto", dipilih = false, Ikon.Kamera, onPilih = onRincian)
             }
 
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp)) {
@@ -154,14 +154,14 @@ private fun PilihanKategori(daftar: List<Kategori>, dipilih: Long?, onPilih: (Lo
         modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        daftar.forEach { k -> Pilihan(k.nama, dipilih = k.id == dipilih) { onPilih(k.id) } }
+        daftar.forEach { k -> Pilihan(k.nama, dipilih = k.id == dipilih, gaya = gayaKategori(k.nama, k.id)) { onPilih(k.id) } }
     }
 }
 
 @Composable
 private fun PilihanDompet(judul: String, daftar: List<Dompet>, dipilih: Long?, ringkas: Boolean = false, onPilih: (Long) -> Unit) {
     if (!ringkas) TeksRedup(judul, Modifier.padding(start = 20.dp, top = 4.dp))
-    BarisGeser { daftar.forEach { d -> Pilihan(d.nama, dipilih = d.id == dipilih) { onPilih(d.id) } } }
+    BarisGeser { daftar.forEach { d -> Pilihan(d.nama, dipilih = d.id == dipilih, gaya = d.jenis.gaya) { onPilih(d.id) } } }
 }
 
 @Composable

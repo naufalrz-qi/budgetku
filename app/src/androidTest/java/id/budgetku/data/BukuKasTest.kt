@@ -349,6 +349,38 @@ class BukuKasTest {
     }
 
     @Test
+    fun arusTiapRentangSamaDenganLaporannya() = runBlocking {
+        val lalu = hariIni.minusMonths(1)
+        buku.catat(Catatan(MASUK, 4_000_000, bank, lalu, kategoriId = gaji))
+        keluar(1_500_000, kategori = sewa, tanggal = lalu)
+        buku.catat(Catatan(MASUK, 5_000_000, bank, hariIni, kategoriId = gaji))
+        keluar(25_000)
+        // Pindah uang dan hutang bukan pemasukan atau pengeluaran.
+        buku.catat(Catatan(MUTASI, 50_000, bank, hariIni, dompetTujuanId = tunai))
+        buku.catatHutang(HutangBaru(ArahHutang.HUTANG, "Budi", 300_000, tunai, hariIni.plusDays(3)))
+
+        val rentang = listOf(lalu.minusMonths(1), lalu, hariIni).map { buku.periode(it) }
+        val arus = buku.arus(rentang)
+        assertEquals(listOf(0L, 4_000_000L, 5_000_000L), arus.map { it.masuk })
+        assertEquals(listOf(0L, 1_500_000L, 25_000L), arus.map { it.keluar })
+        rentang.zip(arus).forEach { (r, a) -> assertEquals(buku.laporan(r.awal, r.akhir).selisih, a.selisih) }
+        assertEquals(listOf(0L, 0L, 0L), buku.arus(rentang, dompetId = digital).map { it.masuk })
+        assertEquals(arus.last(), buku.ringkasan().arus)
+
+        val laporan = buku.laporan(hariIni, hariIni)
+        assertEquals(listOf(300_000L, 0L), listOf(laporan.hutangMasuk, laporan.hutangKeluar))
+    }
+
+    @Test
+    fun jatahRataMembagiBudgetHarianSebulanPenuh() = runBlocking {
+        assertNull(buku.jatahRata(hariIni))
+        buku.simpanBudget(SetelanBudget(5_000_000, 1, perKategori = mapOf(sewa to 2_000_000)))
+        assertEquals(3_000_000L / hariIni.lengthOfMonth(), buku.jatahRata(hariIni))
+        buku.simpanBudget(SetelanBudget(5_000_000, 1, jatahTetap = 75_000))
+        assertEquals(75_000L, buku.jatahRata(hariIni))
+    }
+
+    @Test
     fun sampahDibuangSetelah30Hari() = runBlocking {
         val id = keluar(25_000)
         buku.hapus(id)

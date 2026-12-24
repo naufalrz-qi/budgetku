@@ -2,10 +2,12 @@ package id.budgetku.layar
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import id.budgetku.data.Arus
 import id.budgetku.data.BudgetkuDatabase
 import id.budgetku.data.BukuKas
 import id.budgetku.data.Laporan
 import id.budgetku.inti.InputDitolak
+import id.budgetku.inti.Periode
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -39,6 +41,10 @@ data class HasilLaporan(
     val laporan: Laporan?,
     /** Batas budget per kategori. Hanya terisi di laporan bulanan untuk semua dompet. */
     val batas: Map<Long, Long> = emptyMap(),
+    /** Rentang ini dan beberapa sebelumnya, yang terbaru paling akhir. Kosong kalau tanggalnya dipilih sendiri. */
+    val arus: List<Arus> = emptyList(),
+    /** Hanya terisi untuk semua dompet, karena budget tidak dibagi per dompet. */
+    val jatahRata: Long? = null,
     val pesan: String? = null,
 )
 
@@ -55,19 +61,29 @@ class LaporanViewModel(db: BudgetkuDatabase, private val buku: BukuKas) : ViewMo
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private suspend fun hitung(p: PilihanLaporan): HasilLaporan {
-        val (awal, akhir) = when (p.rentang) {
-            Rentang.HARI -> p.hari to p.hari
-            Rentang.MINGGU -> p.hari.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).let { it to it.plusDays(6) }
-            Rentang.BULAN -> buku.periode(p.hari).let { it.awal to it.akhir }
-            Rentang.TANGGAL -> p.awal to p.akhir
-        }
+        val (awal, akhir) = rentang(p, p.hari)
         return try {
             val laporan = buku.laporan(awal, akhir, p.dompetId)
             val batas = if (p.rentang == Rentang.BULAN && p.dompetId == null) buku.batasKategori(p.hari) else emptyMap()
-            HasilLaporan(p, awal, akhir, laporan, batas.filterValues { it > 0 })
+            val deret = mutableListOf(Periode(awal, akhir))
+            if (p.rentang != Rentang.TANGGAL) {
+                repeat(if (p.rentang == Rentang.HARI) 6 else 5) { deret.add(0, rentang(p, deret.first().awal.minusDays(1))) }
+            }
+            HasilLaporan(
+                p, awal, akhir, laporan, batas.filterValues { it > 0 },
+                arus = if (deret.size > 1) buku.arus(deret, p.dompetId) else emptyList(),
+                jatahRata = if (p.dompetId == null) buku.jatahRata(akhir)?.takeIf { it > 0 } else null,
+            )
         } catch (galat: InputDitolak) {
             HasilLaporan(p, awal, akhir, null, pesan = galat.message)
         }
+    }
+
+    private suspend fun rentang(p: PilihanLaporan, hari: LocalDate): Periode = when (p.rentang) {
+        Rentang.HARI -> Periode(hari, hari)
+        Rentang.MINGGU -> hari.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).let { Periode(it, it.plusDays(6)) }
+        Rentang.BULAN -> buku.periode(hari)
+        Rentang.TANGGAL -> Periode(p.awal, p.akhir)
     }
 
     /** Selalu kembali ke hari ini saat ganti rentang, supaya tidak tersesat di periode lama. */
