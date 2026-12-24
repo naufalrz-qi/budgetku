@@ -38,6 +38,7 @@ class BudgetkuApp : Application() {
     private val latar = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, galat ->
             Log.e("Budgetku", "Tugas latar belakang gagal", galat)
+            runCatching { error.tulis(BuildConfig.VERSION_NAME, galat) }
         }
     )
 

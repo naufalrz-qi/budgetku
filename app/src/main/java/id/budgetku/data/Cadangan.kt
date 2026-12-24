@@ -48,7 +48,11 @@ class Cadangan(
             tujuan().use { keluar -> terkunci.inputStream().use { it.copyTo(keluar) } }
             buku.catatBackup()
         } catch (_: IOException) {
-            throw InputDitolak("Backup gagal ditulis. Periksa sisa penyimpanan, lalu coba lagi.")
+            throw InputDitolak(GAGAL_TULIS)
+        } catch (_: SQLiteException) {
+            throw InputDitolak(GAGAL_TULIS)
+        } catch (_: SecurityException) {
+            throw InputDitolak(GAGAL_TULIS)
         } finally {
             salinan.delete()
             terkunci.delete()
@@ -81,6 +85,8 @@ class Cadangan(
             throw InputDitolak("File tidak bisa dibaca atau penyimpanan HP penuh. Data di HP tidak diubah.")
         } catch (_: SQLiteException) {
             throw InputDitolak("Isi backup tidak bisa dipulihkan. Data di HP tidak diubah.")
+        } catch (_: SecurityException) {
+            throw InputDitolak("File tidak boleh dibuka. Pilih lagi filenya. Data di HP tidak diubah.")
         } finally {
             folder.deleteRecursively()
             context.deleteDatabase(DB_PULIH)
@@ -140,6 +146,7 @@ class Cadangan(
     private companion object {
         const val DB_PULIH = "pulih.db"
         const val NAMA_DB = "data.db"
+        const val GAGAL_TULIS = "Backup gagal ditulis. Periksa sisa penyimpanan, lalu coba lagi."
         const val FOLDER_FOTO = "nota"
         val NAMA_FOTO = Regex("$FOLDER_FOTO/[0-9a-f-]{36}\\.jpg")
 

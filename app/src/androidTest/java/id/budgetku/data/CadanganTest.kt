@@ -1,11 +1,13 @@
 package id.budgetku.data
 
+import androidx.sqlite.SQLiteException
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import id.budgetku.data.JenisTransaksi.KELUAR
 import id.budgetku.inti.InputDitolak
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.flow.first
@@ -15,6 +17,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,6 +96,20 @@ class CadanganTest {
         assertEquals(rusak, ditolak("rahasia123", berkas.copyOf(berkas.size / 2)))
         assertEquals(rusak, ditolak("rahasia123", berkas.copyOf().also { it[it.size - 5] = (it[it.size - 5] + 1).toByte() }))
         assertEquals(sekarang, saldo())
+    }
+
+    @Test
+    fun backupGagalDitulisDitolakDenganPesan() = runBlocking {
+        val pesan = "Backup gagal ditulis. Periksa sisa penyimpanan, lalu coba lagi."
+        for (galat in listOf(IOException("penuh"), SQLiteException("penuh"), SecurityException("izin dicabut"))) {
+            try {
+                cadangan.buat("rahasia123") { throw galat }
+                fail("$galat tidak ditolak")
+            } catch (ditolak: InputDitolak) {
+                assertEquals(pesan, ditolak.message)
+            }
+        }
+        assertEquals("tidak tercatat sebagai backup", null, db.pengaturanDao().ambil(KunciAtur.BACKUP_TERAKHIR))
     }
 
     private companion object {

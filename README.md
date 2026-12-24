@@ -45,7 +45,7 @@ Buka tab **Terminal** di Android Studio.
 .\gradlew connectedDebugAndroidTest
 ```
 
-Perintah pertama berjalan di komputer dan menguji aturan PIN, kalkulator, periode, jatah, cicilan, kunci file backup, kunci tombol simpan, dan teks di layar. Perintah kedua butuh HP tersambung dan menguji database: saldo, mutasi, budget, hutang, laporan, serta backup dan pulihkan.
+Perintah pertama berjalan di komputer dan menguji aturan PIN, kalkulator, periode, jatah, cicilan, kunci file backup, kunci tombol simpan, dan teks di layar. Perintah kedua butuh HP tersambung dan menguji database: saldo, mutasi, budget, hutang, laporan, serta backup dan pulihkan. Di dalamnya ada simulasi empat bulan pemakaian acak yang tiap harinya dicocokkan dengan hitungan terpisah.
 
 ## Menyimpan ke Git
 
@@ -61,12 +61,26 @@ Folder `app/schemas` juga harus di-commit, karena menjadi acuan setiap kali tabe
 
 Versi asli berisi data kosong dan memblokir tangkapan layar. Versi ini butuh tanda tangan digital milikmu.
 
-1. Pilih menu **Build > Generate Signed App Bundle or APK > APK > Create new**.
-2. Simpan sebagai `kunci-budgetku.jks` di folder proyek ini, dengan alias `budgetku`.
-3. Salin `rahasia.contoh.properties` menjadi `rahasia.properties`, lalu isi password-nya.
-4. Buka panel **Build Variants**, ubah `debug` menjadi `release`, lalu tekan **Run**.
+1. Buka tab **Terminal** di Android Studio, lalu buat kuncinya. Kamu diminta membuat password dua kali, dan hurufnya memang tidak terlihat saat diketik. Pakai huruf dan angka saja, tanpa `\`.
+
+   ```
+   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -keystore kunci-budgetku.jks -alias budgetku -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Budgetku"
+   ```
+
+2. Salin `rahasia.contoh.properties` menjadi `rahasia.properties`. Isi `storePassword` dan `keyPassword` dengan password yang sama seperti tadi.
+3. Buat file pemasangnya. Hasilnya `app/build/outputs/apk/release/app-release.apk`.
+
+   ```
+   .\gradlew assembleRelease
+   ```
+
+4. Untuk memasang lewat kabel, buka panel **Build Variants**, ubah `debug` menjadi `release`, lalu tekan **Run**.
 
 **Simpan salinan `kunci-budgetku.jks` dan password-nya di luar komputer ini.** Kalau hilang, aplikasi tidak bisa diperbarui tanpa dihapus dulu, dan data di dalamnya ikut terhapus.
+
+### Pindah dari versi uji
+
+Versi uji dan versi asli terpisah, jadi datanya tidak ikut pindah sendiri. Buat backup di versi uji, lalu pilih **Pulihkan dari backup** saat versi asli pertama kali dibuka. Data contoh di versi uji ikut terbawa. Kalau belum ada catatan sungguhan di sana, lebih baik mulai dari kosong.
 
 ## Isi folder
 
@@ -90,5 +104,6 @@ Versi asli berisi data kosong dan memblokir tangkapan layar. Versi ini butuh tan
 - [ ] Foto nota dari kamera dan galeri tersimpan, dan tulisannya terbaca
 - [ ] Pengingat hutang muncul sekitar pukul 09.00, dan membuka hutangnya saat diketuk
 - [ ] Backup ke Google Drive atau laptop bisa dipulihkan lagi
-- [ ] Versi asli terpasang di HP dan bisa dibuka
+- [ ] Versi asli terpasang di HP, bisa dibuka, dan dimulai dari kosong
+- [ ] Di versi asli, tangkapan layar ditolak dan isinya tidak terlihat di daftar aplikasi terbuka
 - [ ] Semua file sudah masuk Git, kecuali `rahasia.properties` dan `kunci-budgetku.jks`
