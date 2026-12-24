@@ -1,0 +1,502 @@
+package id.budgetku.data
+
+import androidx.room3.withReadTransaction
+import androidx.room3.withWriteTransaction
+import id.budgetku.inti.Cicilan
+import id.budgetku.inti.InputDitolak
+import id.budgetku.inti.Jatah
+import id.budgetku.inti.Periode
+import id.budgetku.inti.Rupiah
+import id.budgetku.inti.tingkatAlert
+import id.budgetku.inti.tolakJika
+import id.budgetku.inti.wajibLebihDariNol
+import java.time.LocalDate
+import java.time.ZonedDateTime
+
+/** Isi formulir catat. [jenis] hanya boleh MASUK, KELUAR, atau MUTASI. */
+data class Catatan(
+    val jenis: JenisTransaksi,
+    val nominal: Long,
+    val dompetId: Long,
+    val tanggal: LocalDate,
+    val kategoriId: Long? = null,
+    val dompetTujuanId: Long? = null,
+    val biayaAdmin: Long = 0,
+    val catatan: String = "",
+    val takTerduga: Boolean = false,
+)
+
+data class SetelanBudget(
+    val total: Long,
+    val tanggalGajian: Int,
+    val ambangPersen: Int = 80,
+    /** 0 berarti jatah dibagi rata ke sisa hari. */
+    val jatahTetap: Long = 0,
+    /** Id kategori ke nominal. Kategori yang tidak disebut berarti tanpa budget. */
+    val perKategori: Map<Long, Long> = emptyMap(),
+)
+
+data class HutangBaru(
+    val arah: ArahHutang,
+    val pihak: String,
+    val pokok: Long,
+    /** null berarti hutang lama yang uangnya sudah diterima sebelum memakai aplikasi. Saldo tidak berubah. */
+    val dompetId: Long?,
+    val tempoPertama: LocalDate,
+    val kali: Int = 1,
+    val catatan: String = "",
+)
+
+data class AlertBudget(
+    /** Kunci tetap, contoh "jatah_harian" atau "budget_kategori:5". */
+    val sumber: String,
+    val periode: String,
+    val nama: String,
+    val tingkat: TingkatAlert,
+    val terpakai: Long,
+    val batas: Long,
+)
+
+/** Jadwal tertua yang belum lunas dari satu hutang. */
+data class JadwalBerikut(val hutang: Hutang, val tempo: LocalDate, val sisa: Long)
+
+data class Laporan(
+    val masuk: Long,
+    val keluar: Long,
+    /** Mutasi dan penyesuaian hanya informasi, tidak ikut di [selisih]. */
+    val mutasi: Long,
+    val penyesuaian: Long,
+    val masukPerKategori: List<TotalKategori>,
+    val keluarPerKategori: List<TotalKategori>,
+    val keluarPerHari: List<TotalHari>,
+    val perDompet: List<TotalDompet>,
+) {
+    val selisih get() = masuk - keluar
+}
+
+/**
+ * Satu-satunya pintu untuk mengubah data. Tiap fungsi dibungkus satu database transaction:
+ * semua bagiannya tersimpan, atau tidak sama sekali. Input yang salah melempar InputDitolak.
+ *
+ * @param sekarang dipanggil setiap kali, supaya perpindahan zona waktu langsung terasa.
+ */
+class BukuKas(
+    private val db: BudgetkuDatabase,
+    private val sekarang: () -> ZonedDateTime = ZonedDateTime::now,
+) {
+    private val hariIni: LocalDate get() = sekarang().toLocalDate()
+    private val kiniUtc: Long get() = sekarang().toInstant().toEpochMilli()
+
+    // ---------- Transaksi ----------
+
+    suspend fun catat(isi: Catatan): Long = db.withWriteTransaction {
+        periksa(isi)
+        val id = db.transaksiDao().tambah(isi.jadiTransaksi())
+        if (isi.biayaAdmin > 0) db.transaksiDao().tambah(biayaAdmin(isi, id))
+        log("Tambah", "transaksi", id)
+        id
+    }
+
+    suspend fun ubah(id: Long, isi: Catatan) = db.withWriteTransaction {
+        periksa(isi)
+        val dao = db.transaksiDao()
+        val lama = checkNotNull(dao.ambil(id))
+        check(lama.jenis in BISA_DICATAT && lama.indukId == null && lama.dihapusUtc == null)
+        dao.ubah(isi.jadiTransaksi().copy(id = id, waktuUtc = lama.waktuUtc, sumber = lama.sumber))
+
+        val adminLama = dao.biayaAdmin(id)
+        when {
+            isi.biayaAdmin > 0 && adminLama != null -> dao.ubah(biayaAdmin(isi, id).copy(id = adminLama.id, waktuUtc = adminLama.waktuUtc))
+            isi.biayaAdmin > 0 -> dao.tambah(biayaAdmin(isi, id))
+            adminLama != null -> dao.tandaiDihapus(adminLama.id, kiniUtc)
+        }
+        log("Ubah", "transaksi", id)
+    }
+
+    suspend fun hapus(id: Long) = db.withWriteTransaction {
+        val t = checkNotNull(db.transaksiDao().ambil(id))
+        tolakJika(t.indukId != null) { "Biaya admin ikut dengan pindah uangnya. Hapus dari sana." }
+        tolakJika(t.hutangId != null && !iniPembayaran(t)) { "Uang awal ikut dengan hutangnya. Hapus dari sana." }
+        db.transaksiDao().tandaiDihapus(id, kiniUtc)
+        log("Hapus", "transaksi", id)
+    }
+
+    suspend fun pulihkan(id: Long) = db.withWriteTransaction {
+        val t = checkNotNull(db.transaksiDao().ambil(id))
+        val dihapusUtc = t.dihapusUtc ?: return@withWriteTransaction
+        // Selama terhapus, hutangnya bisa saja sudah dihapus, diubah, atau dibayar lagi.
+        if (t.hutangId != null) {
+            val h = db.hutangDao().ambil(t.hutangId) ?: throw InputDitolak("Hutangnya sudah dihapus. Pulihkan hutangnya dulu.")
+            tolakJika(t.jenis != jenisBayar(h.hutang.arah)) { "Hutangnya sudah diubah, jadi pembayaran ini tidak bisa dipulihkan." }
+            tolakJikaBerlebih(h, t.nominal)
+        }
+        db.transaksiDao().pulihkan(id, dihapusUtc)
+        log("Pulihkan", "transaksi", id)
+    }
+
+    /** Transaksi dan hutang yang dihapus lebih dari 30 hari lalu dibuang permanen. Hasilnya jumlah transaksi yang dibuang. */
+    suspend fun bersihkanSampah(): Int = db.withWriteTransaction {
+        val batas = sekarang().minusDays(30).toInstant().toEpochMilli()
+        val jumlah = db.transaksiDao().buangPermanen(batas)
+        db.hutangDao().buangPermanen(batas)
+        jumlah
+    }
+
+    /** Mencatat selisih saldo asli dan saldo di aplikasi. Hasilnya selisih itu, 0 berarti sudah cocok. */
+    suspend fun cocokkanSaldo(dompetId: Long, saldoAsli: Long): Long = db.withWriteTransaction {
+        val selisih = saldoAsli - checkNotNull(db.dompetDao().saldo(dompetId)).saldo
+        if (selisih != 0L) {
+            val jenis = if (selisih > 0) JenisTransaksi.PENYESUAIAN_TAMBAH else JenisTransaksi.PENYESUAIAN_KURANG
+            log("Tambah", "transaksi", db.transaksiDao().tambah(transaksi(jenis, kotlin.math.abs(selisih), dompetId)))
+        }
+        selisih
+    }
+
+    private suspend fun periksa(isi: Catatan) {
+        require(isi.jenis in BISA_DICATAT)
+        wajibLebihDariNol(isi.nominal)
+        if (isi.jenis == JenisTransaksi.MUTASI) {
+            tolakJika(isi.dompetTujuanId == null) { "Pilih dompet tujuan." }
+            tolakJika(isi.dompetTujuanId == isi.dompetId) { "Pilih dompet tujuan yang berbeda." }
+            require(isi.kategoriId == null && isi.biayaAdmin >= 0)
+        } else {
+            tolakJika(isi.kategoriId == null) { "Pilih kategori dulu." }
+            require(isi.dompetTujuanId == null && isi.biayaAdmin == 0L)
+            check(db.kategoriDao().ambil(isi.kategoriId!!)?.arah?.name == isi.jenis.name)
+        }
+        tolakJika(isi.tanggal > hariIni) { "Tanggal tidak boleh lebih dari hari ini." }
+    }
+
+    private fun Catatan.jadiTransaksi() = Transaksi(
+        jenis = jenis, nominal = nominal, dompetId = dompetId, dompetTujuanId = dompetTujuanId, kategoriId = kategoriId,
+        waktuUtc = kiniUtc, tanggalLokal = tanggal.toString(), catatan = catatan.trim(),
+        takTerduga = takTerduga && jenis == JenisTransaksi.KELUAR,
+    )
+
+    private suspend fun biayaAdmin(isi: Catatan, indukId: Long) = Transaksi(
+        jenis = JenisTransaksi.KELUAR, nominal = isi.biayaAdmin, dompetId = isi.dompetId, indukId = indukId,
+        kategoriId = kategoriSistem(KunciAtur.KATEGORI_BIAYA_ADMIN),
+        waktuUtc = kiniUtc, tanggalLokal = isi.tanggal.toString(),
+    )
+
+    private fun transaksi(jenis: JenisTransaksi, nominal: Long, dompetId: Long, hutangId: Long? = null) = Transaksi(
+        jenis = jenis, nominal = nominal, dompetId = dompetId, hutangId = hutangId,
+        waktuUtc = kiniUtc, tanggalLokal = hariIni.toString(),
+    )
+
+    // ---------- Dompet dan kategori ----------
+
+    suspend fun tambahDompet(nama: String, jenis: JenisDompet, saldoAwal: Long): Long = db.withWriteTransaction {
+        val rapi = namaDompet(nama)
+        val id = db.dompetDao().tambah(Dompet(nama = rapi, jenis = jenis, saldoAwal = saldoAwal, dibuatUtc = kiniUtc))
+        log("Tambah", "dompet", id)
+        id
+    }
+
+    suspend fun ubahDompet(id: Long, nama: String, jenis: JenisDompet, saldoAwal: Long) = db.withWriteTransaction {
+        val lama = checkNotNull(db.dompetDao().ambil(id))
+        db.dompetDao().ubah(lama.copy(nama = namaDompet(nama, id), jenis = jenis, saldoAwal = saldoAwal))
+        log("Ubah", "dompet", id)
+    }
+
+    suspend fun arsipkanDompet(id: Long, arsip: Boolean) = db.withWriteTransaction {
+        val saldo = checkNotNull(db.dompetDao().saldo(id)).saldo
+        tolakJika(arsip && saldo != 0L) { "Saldonya masih ${Rupiah.tulis(saldo)}. Pindahkan dulu ke dompet lain." }
+        db.dompetDao().ubah(checkNotNull(db.dompetDao().ambil(id)).copy(diarsipkan = arsip))
+        log(if (arsip) "Arsipkan" else "Aktifkan", "dompet", id)
+    }
+
+    suspend fun hapusDompet(id: Long) = db.withWriteTransaction {
+        tolakJika(db.dompetDao().jumlahTransaksi(id) > 0) { "Dompet yang sudah punya transaksi hanya bisa diarsipkan." }
+        db.dompetDao().hapus(checkNotNull(db.dompetDao().ambil(id)))
+        log("Hapus", "dompet", id)
+    }
+
+    private suspend fun namaDompet(nama: String, id: Long = 0): String {
+        val rapi = nama.trim()
+        tolakJika(rapi.isEmpty()) { "Isi nama dompetnya." }
+        tolakJika(db.dompetDao().jumlahBernama(rapi, kecualiId = id) > 0) { "Dompet $rapi sudah ada." }
+        return rapi
+    }
+
+    /** @param sifat wajib untuk kategori keluar, dan diabaikan untuk kategori masuk. */
+    suspend fun tambahKategori(nama: String, arah: ArahKategori, sifat: SifatKategori?): Long = db.withWriteTransaction {
+        val baru = Kategori(nama = namaKategori(nama, arah), arah = arah, sifat = sifatUntuk(arah, sifat))
+        val id = db.kategoriDao().tambah(baru)
+        log("Tambah", "kategori", id)
+        id
+    }
+
+    suspend fun ubahKategori(id: Long, nama: String, sifat: SifatKategori?) = db.withWriteTransaction {
+        val lama = checkNotNull(db.kategoriDao().ambil(id))
+        db.kategoriDao().ubah(lama.copy(nama = namaKategori(nama, lama.arah, id), sifat = sifatUntuk(lama.arah, sifat)))
+        log("Ubah", "kategori", id)
+    }
+
+    suspend fun arsipkanKategori(id: Long, arsip: Boolean) = db.withWriteTransaction {
+        val sistem = listOf(KunciAtur.KATEGORI_BIAYA_ADMIN, KunciAtur.KATEGORI_BUNGA_DENDA).map { kategoriSistem(it) }
+        tolakJika(arsip && id in sistem) { "Kategori ini dipakai otomatis, jadi tidak bisa diarsipkan." }
+        db.kategoriDao().ubah(checkNotNull(db.kategoriDao().ambil(id)).copy(diarsipkan = arsip))
+        log(if (arsip) "Arsipkan" else "Aktifkan", "kategori", id)
+    }
+
+    private fun sifatUntuk(arah: ArahKategori, sifat: SifatKategori?) =
+        if (arah == ArahKategori.KELUAR) requireNotNull(sifat) else null
+
+    private suspend fun namaKategori(nama: String, arah: ArahKategori, id: Long? = null): String {
+        val rapi = nama.trim()
+        tolakJika(rapi.isEmpty()) { "Isi nama kategorinya." }
+        val kembar = db.kategoriDao().cariId(rapi, arah)
+        if (kembar != null && kembar != id) tolakJika(true) { "Kategori $rapi sudah ada." }
+        return rapi
+    }
+
+    private suspend fun kategoriSistem(kunci: String): Long =
+        checkNotNull(db.pengaturanDao().ambil(kunci)) { "DataAwal belum dijalankan" }.toLong()
+
+    // ---------- Budget dan alert ----------
+
+    /** Tampilkan ini dan minta persetujuan sebelum [simpanBudget]. null berarti tanggal gajiannya tidak berubah. */
+    suspend fun peringatanGajian(tanggalBaru: Int): String? {
+        val lama = db.pengaturanDao().ambil(KunciAtur.TANGGAL_GAJIAN)?.toInt()
+        if (lama == null || lama == tanggalBaru) return null
+        return "Batas periode di laporan lama ikut bergeser. Transaksinya tidak berubah."
+    }
+
+    /** Berlaku mulai periode sekarang. Budget periode sebelumnya tidak disentuh. */
+    suspend fun simpanBudget(isi: SetelanBudget) = db.withWriteTransaction {
+        val jumlahKategori = isi.perKategori.values.sum()
+        tolakJika(isi.total <= 0) { "Isi budget sebulan dulu." }
+        tolakJika(jumlahKategori > isi.total) {
+            "Budget kategori ${Rupiah.tulis(jumlahKategori)} melebihi budget bulanan ${Rupiah.tulis(isi.total)}."
+        }
+        require(isi.tanggalGajian in 1..31 && isi.ambangPersen in 1..100 && isi.jatahTetap >= 0)
+        require(isi.perKategori.values.all { it >= 0 })
+
+        val mulai = Periode.yangMemuat(hariIni, isi.tanggalGajian).awal.toString()
+        fun baris(kategoriId: Long?, periode: PeriodeBudget, nominal: Long) = Budget(
+            kategoriId = kategoriId, periode = periode, nominal = nominal, ambangPersen = isi.ambangPersen, berlakuMulai = mulai,
+        )
+        // Yang dikosongkan disimpan sebagai 0, supaya nilai dari periode lama tidak terpakai lagi.
+        val kategori = db.kategoriDao().semua().filter { it.arah == ArahKategori.KELUAR }
+        db.budgetDao().hapusSejak(mulai)
+        db.budgetDao().tambahSemua(
+            listOf(baris(null, PeriodeBudget.BULANAN, isi.total), baris(null, PeriodeBudget.HARIAN, isi.jatahTetap)) +
+                kategori.map { baris(it.id, PeriodeBudget.BULANAN, isi.perKategori[it.id] ?: 0) }
+        )
+        db.pengaturanDao().simpan(Pengaturan(KunciAtur.TANGGAL_GAJIAN, isi.tanggalGajian.toString()))
+        log("Ubah", "budget")
+    }
+
+    /** null berarti budget belum pernah diisi. */
+    suspend fun setelanBudget(): SetelanBudget? = db.withReadTransaction { bacaBudget()?.second }
+
+    /** null berarti budget belum pernah diisi. */
+    suspend fun jatahHariIni(): Jatah? = db.withReadTransaction { bacaBudget()?.let { (p, b) -> hitungJatah(p, b) } }
+
+    /** Semua budget yang sedang kuning atau merah, untuk ditampilkan di layar utama. */
+    suspend fun alertSekarang(): List<AlertBudget> = db.withReadTransaction { hitungAlert() }
+
+    /** Alert yang belum pernah muncul. Tiap tingkat hanya keluar satu kali per budget per periode. */
+    suspend fun alertBaru(): List<AlertBudget> = db.withWriteTransaction {
+        hitungAlert().filter { a ->
+            suspend fun tandai(tingkat: TingkatAlert) = db.alertDao().tandai(
+                AlertTerkirim(sumber = a.sumber, periode = a.periode, tingkat = tingkat, dikirimUtc = kiniUtc)
+            ) != -1L
+            // Sekali merah, kuningnya dianggap sudah lewat.
+            if (a.tingkat == TingkatAlert.MERAH) tandai(TingkatAlert.KUNING)
+            tandai(a.tingkat)
+        }
+    }
+
+    private suspend fun bacaBudget(): Pair<Periode, SetelanBudget>? {
+        val gajian = db.pengaturanDao().ambil(KunciAtur.TANGGAL_GAJIAN)?.toInt() ?: return null
+        val periode = Periode.yangMemuat(hariIni, gajian)
+        val baris = db.budgetDao().berlaku(periode.awal.toString())
+        val total = baris.find { it.kategoriId == null && it.periode == PeriodeBudget.BULANAN } ?: return null
+        return periode to SetelanBudget(
+            total = total.nominal,
+            tanggalGajian = gajian,
+            ambangPersen = total.ambangPersen,
+            jatahTetap = baris.find { it.kategoriId == null && it.periode == PeriodeBudget.HARIAN }?.nominal ?: 0,
+            perKategori = baris.filter { it.kategoriId != null && it.nominal > 0 }.associate { it.kategoriId!! to it.nominal },
+        )
+    }
+
+    private suspend fun mulaiHitung(periode: Periode): LocalDate =
+        periode.sejak(db.pengaturanDao().ambil(KunciAtur.MULAI_PAKAI)?.let(LocalDate::parse))
+
+    private suspend fun budgetTetap(b: SetelanBudget): Long =
+        db.kategoriDao().semua().filter { it.sifat == SifatKategori.TETAP }.sumOf { b.perKategori[it.id] ?: 0 }
+
+    private suspend fun hitungJatah(periode: Periode, b: SetelanBudget): Jatah {
+        val sejak = mulaiHitung(periode)
+        val hari = hariIni
+        return Jatah.hitung(
+            hari = hari, periode = periode, budgetTotal = b.total, budgetTetap = budgetTetap(b), jatahTetap = b.jatahTetap, sejak = sejak,
+            terpakaiSebelumnya = db.transaksiDao().keluarHarian(sejak.toString(), hari.minusDays(1).toString()),
+            terpakaiHariIni = db.transaksiDao().keluarHarian(hari.toString(), hari.toString()),
+        )
+    }
+
+    private suspend fun hitungAlert(): List<AlertBudget> {
+        val (periode, b) = bacaBudget() ?: return emptyList()
+        val awal = periode.awal.toString()
+        val sejak = mulaiHitung(periode)
+        val jatah = hitungJatah(periode, b)
+        val keluar = db.transaksiDao().totalPerKategori(JenisTransaksi.KELUAR, sejak.toString(), periode.akhir.toString())
+
+        fun alert(sumber: String, kapan: String, nama: String, terpakai: Long, batas: Long, tetap: Boolean = false) =
+            tingkatAlert(terpakai, batas, b.ambangPersen, tetap)?.let { AlertBudget(sumber, kapan, nama, it, terpakai, batas) }
+
+        return listOfNotNull(
+            alert("jatah_harian", hariIni.toString(), "Jatah hari ini", jatah.terpakaiHariIni, jatah.jatahHariIni),
+            alert("budget_total", awal, "Budget bulanan", keluar.sumOf { it.total }, budgetTetap(b) + jatah.budgetHarian),
+        ) + keluar.mapNotNull { k ->
+            val tetap = k.sifat == SifatKategori.TETAP
+            // Kategori tetap tidak dipotong di periode pertama, karena sewa tetap dibayar penuh.
+            val batas = b.perKategori[k.id]?.let { if (tetap) it else periode.porsi(it, sejak) }
+            batas?.let { alert("budget_kategori:${k.id}", awal, k.nama, k.total, it, tetap) }
+        }
+    }
+
+    // ---------- Hutang ----------
+
+    suspend fun catatHutang(isi: HutangBaru): Long = db.withWriteTransaction {
+        periksa(isi)
+        val id = db.hutangDao().tambah(
+            Hutang(arah = isi.arah, pihak = isi.pihak.trim(), pokok = isi.pokok, catatan = isi.catatan.trim(), dibuatUtc = kiniUtc)
+        )
+        simpanJadwal(id, isi)
+        if (isi.dompetId != null) db.transaksiDao().tambah(transaksi(jenisUangAwal(isi.arah), isi.pokok, isi.dompetId, id))
+        log("Tambah", "hutang", id)
+        id
+    }
+
+    /** Hanya bisa selama belum ada pembayaran. Jadwalnya dibuat ulang, tanggal uang awalnya tidak berubah. */
+    suspend fun ubahHutang(id: Long, isi: HutangBaru) = db.withWriteTransaction {
+        periksa(isi)
+        val lama = hutangBelumDibayar(id)
+        db.hutangDao().ubah(lama.copy(arah = isi.arah, pihak = isi.pihak.trim(), pokok = isi.pokok, catatan = isi.catatan.trim()))
+        db.hutangDao().buangJadwal(id)
+        simpanJadwal(id, isi)
+
+        val dao = db.transaksiDao()
+        val uangAwal = dao.milikHutang(id).singleOrNull()
+        val baru = isi.dompetId?.let { transaksi(jenisUangAwal(isi.arah), isi.pokok, it, id) }
+        when {
+            baru != null && uangAwal != null ->
+                dao.ubah(baru.copy(id = uangAwal.id, waktuUtc = uangAwal.waktuUtc, tanggalLokal = uangAwal.tanggalLokal))
+            baru != null -> dao.tambah(baru)
+            uangAwal != null -> dao.buang(uangAwal)
+        }
+        log("Ubah", "hutang", id)
+    }
+
+    /** Hanya bisa selama belum ada pembayaran. Uang awalnya ikut terhapus, jadi saldo kembali seperti semula. */
+    suspend fun hapusHutang(id: Long) = db.withWriteTransaction {
+        val kini = kiniUtc
+        db.hutangDao().ubah(hutangBelumDibayar(id).copy(dihapusUtc = kini))
+        db.transaksiDao().milikHutang(id).forEach { db.transaksiDao().tandaiDihapus(it.id, kini) }
+        log("Hapus", "hutang", id)
+    }
+
+    suspend fun pulihkanHutang(id: Long) = db.withWriteTransaction {
+        val h = db.hutangDao().ambilDihapus(id) ?: return@withWriteTransaction
+        db.hutangDao().ubah(h.copy(dihapusUtc = null))
+        db.transaksiDao().pulihkanUangAwal(id, jenisUangAwal(h.arah), h.dihapusUtc!!)
+        log("Pulihkan", "hutang", id)
+    }
+
+    private fun periksa(isi: HutangBaru) {
+        tolakJika(isi.pihak.isBlank()) { "Isi dulu nama orang atau tempatnya." }
+        wajibLebihDariNol(isi.pokok)
+        require(isi.kali >= 1)
+        tolakJika(isi.pokok < isi.kali) { "Jumlahnya terlalu kecil untuk dibagi sebanyak itu." }
+    }
+
+    private suspend fun simpanJadwal(hutangId: Long, isi: HutangBaru) {
+        val tempo = Cicilan.tempo(isi.tempoPertama, isi.kali)
+        db.hutangDao().tambahJadwal(Cicilan.bagi(isi.pokok, isi.kali).mapIndexed { ke, nominal ->
+            JadwalHutang(hutangId = hutangId, urutan = ke + 1, jatuhTempo = tempo[ke].toString(), nominal = nominal)
+        })
+    }
+
+    private suspend fun hutangBelumDibayar(id: Long): Hutang {
+        val h = checkNotNull(db.hutangDao().ambil(id))
+        tolakJika(h.dibayar > 0) { "Sudah ada pembayaran. Hapus dulu pembayarannya." }
+        return h.hutang
+    }
+
+    /** Untuk piutang, ini berarti menerima pembayaran. [bungaDanDenda] dicatat terpisah sebagai pengeluaran. */
+    suspend fun bayarHutang(hutangId: Long, nominal: Long, dompetId: Long, bungaDanDenda: Long = 0) = db.withWriteTransaction {
+        wajibLebihDariNol(nominal)
+        val h = checkNotNull(db.hutangDao().ambil(hutangId))
+        require(bungaDanDenda == 0L || (bungaDanDenda > 0 && h.hutang.arah == ArahHutang.HUTANG))
+        tolakJikaBerlebih(h, nominal)
+        val id = db.transaksiDao().tambah(transaksi(jenisBayar(h.hutang.arah), nominal, dompetId, hutangId))
+        if (bungaDanDenda > 0) {
+            db.transaksiDao().tambah(
+                transaksi(JenisTransaksi.KELUAR, bungaDanDenda, dompetId)
+                    .copy(kategoriId = kategoriSistem(KunciAtur.KATEGORI_BUNGA_DENDA), catatan = h.hutang.pihak)
+            )
+        }
+        log("Tambah", "transaksi", id)
+    }
+
+    /** Semua hutang dan piutang yang belum lunas, jatuh tempo terdekat lebih dulu. */
+    suspend fun jadwalBerikut(): List<JadwalBerikut> = db.withReadTransaction {
+        db.hutangDao().semua().filter { it.sisa > 0 }.map { h ->
+            val jadwal = db.hutangDao().jadwal(h.hutang.id)
+            val sisa = Cicilan.sisaTiapJadwal(jadwal.map { it.nominal }, h.dibayar)
+            val ke = sisa.indexOfFirst { it > 0 }
+            JadwalBerikut(h.hutang, LocalDate.parse(jadwal[ke].jatuhTempo), sisa[ke])
+        }.sortedBy { it.tempo }
+    }
+
+    suspend fun pengingatHariIni(): List<JadwalBerikut> = jadwalBerikut().filter { Cicilan.perluDiingatkan(hariIni, it.tempo) }
+
+    private fun jenisUangAwal(arah: ArahHutang) =
+        if (arah == ArahHutang.HUTANG) JenisTransaksi.HUTANG_MASUK else JenisTransaksi.HUTANG_KELUAR
+
+    private fun jenisBayar(arah: ArahHutang) =
+        if (arah == ArahHutang.HUTANG) JenisTransaksi.HUTANG_KELUAR else JenisTransaksi.HUTANG_MASUK
+
+    /** false berarti [t] adalah uang awal hutangnya, bukan pembayaran. */
+    private suspend fun iniPembayaran(t: Transaksi): Boolean =
+        t.jenis == jenisBayar(checkNotNull(db.hutangDao().ambil(t.hutangId!!)).hutang.arah)
+
+    private fun tolakJikaBerlebih(h: HutangRingkas, nominal: Long) = tolakJika(nominal > h.sisa) {
+        "Pembayaran ${Rupiah.tulis(nominal)} melebihi sisa ${h.hutang.arah.name.lowercase()} ${Rupiah.tulis(h.sisa)}."
+    }
+
+    // ---------- Laporan ----------
+
+    suspend fun laporan(awal: LocalDate, akhir: LocalDate, dompetId: Long? = null): Laporan {
+        tolakJika(akhir < awal) { "Tanggal akhir harus setelah tanggal awal." }
+        val a = awal.toString()
+        val z = akhir.toString()
+        return db.withReadTransaction {
+            val dao = db.transaksiDao()
+            val total = dao.totalPerJenis(a, z, dompetId).associate { it.jenis to it.total }
+            fun jumlah(jenis: JenisTransaksi) = total[jenis] ?: 0
+            Laporan(
+                masuk = jumlah(JenisTransaksi.MASUK),
+                keluar = jumlah(JenisTransaksi.KELUAR),
+                mutasi = jumlah(JenisTransaksi.MUTASI),
+                penyesuaian = jumlah(JenisTransaksi.PENYESUAIAN_TAMBAH) - jumlah(JenisTransaksi.PENYESUAIAN_KURANG),
+                masukPerKategori = dao.totalPerKategori(JenisTransaksi.MASUK, a, z, dompetId),
+                keluarPerKategori = dao.totalPerKategori(JenisTransaksi.KELUAR, a, z, dompetId),
+                keluarPerHari = dao.totalPerHari(a, z, dompetId),
+                perDompet = dao.totalPerDompet(a, z),
+            )
+        }
+    }
+
+    private suspend fun log(aksi: String, tabel: String, id: Long? = null) =
+        db.logDao().tambah(LogAktivitas(waktuUtc = kiniUtc, aksi = aksi, tabel = tabel, dataId = id))
+
+    private companion object {
+        val BISA_DICATAT = setOf(JenisTransaksi.MASUK, JenisTransaksi.KELUAR, JenisTransaksi.MUTASI)
+    }
+}

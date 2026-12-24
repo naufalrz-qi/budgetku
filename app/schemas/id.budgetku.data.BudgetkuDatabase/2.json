@@ -1,0 +1,708 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "4e31bf2cb2ea4d113aed1a13dec22d26",
+    "entities": [
+      {
+        "tableName": "dompet",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nama` TEXT NOT NULL, `jenis` TEXT NOT NULL, `saldo_awal` INTEGER NOT NULL, `diarsipkan` INTEGER NOT NULL, `dibuat_utc` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nama",
+            "columnName": "nama",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "jenis",
+            "columnName": "jenis",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "saldoAwal",
+            "columnName": "saldo_awal",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diarsipkan",
+            "columnName": "diarsipkan",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dibuatUtc",
+            "columnName": "dibuat_utc",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "kategori",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nama` TEXT NOT NULL COLLATE NOCASE, `arah` TEXT NOT NULL, `sifat` TEXT, `kelompok` TEXT, `diarsipkan` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nama",
+            "columnName": "nama",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "arah",
+            "columnName": "arah",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sifat",
+            "columnName": "sifat",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "kelompok",
+            "columnName": "kelompok",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "diarsipkan",
+            "columnName": "diarsipkan",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_kategori_nama_arah",
+            "unique": true,
+            "columnNames": [
+              "nama",
+              "arah"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_kategori_nama_arah` ON `${TABLE_NAME}` (`nama`, `arah`)"
+          }
+        ]
+      },
+      {
+        "tableName": "transaksi",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `jenis` TEXT NOT NULL, `nominal` INTEGER NOT NULL, `dompet_id` INTEGER NOT NULL, `dompet_tujuan_id` INTEGER, `kategori_id` INTEGER, `hutang_id` INTEGER, `induk_id` INTEGER, `waktu_utc` INTEGER NOT NULL, `tanggal_lokal` TEXT NOT NULL, `catatan` TEXT NOT NULL, `tak_terduga` INTEGER NOT NULL, `sumber` TEXT NOT NULL, `dihapus_utc` INTEGER, FOREIGN KEY(`dompet_id`) REFERENCES `dompet`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`dompet_tujuan_id`) REFERENCES `dompet`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`kategori_id`) REFERENCES `kategori`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`hutang_id`) REFERENCES `hutang`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`induk_id`) REFERENCES `transaksi`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "jenis",
+            "columnName": "jenis",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nominal",
+            "columnName": "nominal",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dompetId",
+            "columnName": "dompet_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dompetTujuanId",
+            "columnName": "dompet_tujuan_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "kategoriId",
+            "columnName": "kategori_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "hutangId",
+            "columnName": "hutang_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "indukId",
+            "columnName": "induk_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "waktuUtc",
+            "columnName": "waktu_utc",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tanggalLokal",
+            "columnName": "tanggal_lokal",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "catatan",
+            "columnName": "catatan",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "takTerduga",
+            "columnName": "tak_terduga",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sumber",
+            "columnName": "sumber",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dihapusUtc",
+            "columnName": "dihapus_utc",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_transaksi_dompet_id",
+            "unique": false,
+            "columnNames": [
+              "dompet_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transaksi_dompet_id` ON `${TABLE_NAME}` (`dompet_id`)"
+          },
+          {
+            "name": "index_transaksi_dompet_tujuan_id",
+            "unique": false,
+            "columnNames": [
+              "dompet_tujuan_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transaksi_dompet_tujuan_id` ON `${TABLE_NAME}` (`dompet_tujuan_id`)"
+          },
+          {
+            "name": "index_transaksi_kategori_id",
+            "unique": false,
+            "columnNames": [
+              "kategori_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transaksi_kategori_id` ON `${TABLE_NAME}` (`kategori_id`)"
+          },
+          {
+            "name": "index_transaksi_hutang_id",
+            "unique": false,
+            "columnNames": [
+              "hutang_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transaksi_hutang_id` ON `${TABLE_NAME}` (`hutang_id`)"
+          },
+          {
+            "name": "index_transaksi_induk_id",
+            "unique": false,
+            "columnNames": [
+              "induk_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transaksi_induk_id` ON `${TABLE_NAME}` (`induk_id`)"
+          },
+          {
+            "name": "index_transaksi_tanggal_lokal",
+            "unique": false,
+            "columnNames": [
+              "tanggal_lokal"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transaksi_tanggal_lokal` ON `${TABLE_NAME}` (`tanggal_lokal`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "dompet",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "dompet_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "dompet",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "dompet_tujuan_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "kategori",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "kategori_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "hutang",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "hutang_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "transaksi",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "induk_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "nota",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `transaksi_id` INTEGER NOT NULL, `nama_file` TEXT NOT NULL, `ukuran` INTEGER NOT NULL, FOREIGN KEY(`transaksi_id`) REFERENCES `transaksi`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transaksiId",
+            "columnName": "transaksi_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "namaFile",
+            "columnName": "nama_file",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ukuran",
+            "columnName": "ukuran",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_nota_transaksi_id",
+            "unique": false,
+            "columnNames": [
+              "transaksi_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_nota_transaksi_id` ON `${TABLE_NAME}` (`transaksi_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "transaksi",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "transaksi_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "budget",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kategori_id` INTEGER, `periode` TEXT NOT NULL, `nominal` INTEGER NOT NULL, `ambang_persen` INTEGER NOT NULL, `berlaku_mulai` TEXT NOT NULL, FOREIGN KEY(`kategori_id`) REFERENCES `kategori`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kategoriId",
+            "columnName": "kategori_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "periode",
+            "columnName": "periode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nominal",
+            "columnName": "nominal",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ambangPersen",
+            "columnName": "ambang_persen",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "berlakuMulai",
+            "columnName": "berlaku_mulai",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_budget_kategori_id",
+            "unique": false,
+            "columnNames": [
+              "kategori_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_budget_kategori_id` ON `${TABLE_NAME}` (`kategori_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "kategori",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "kategori_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "hutang",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `arah` TEXT NOT NULL, `pihak` TEXT NOT NULL, `pokok` INTEGER NOT NULL, `catatan` TEXT NOT NULL, `dibuat_utc` INTEGER NOT NULL, `dihapus_utc` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "arah",
+            "columnName": "arah",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pihak",
+            "columnName": "pihak",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pokok",
+            "columnName": "pokok",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "catatan",
+            "columnName": "catatan",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dibuatUtc",
+            "columnName": "dibuat_utc",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dihapusUtc",
+            "columnName": "dihapus_utc",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "jadwal_hutang",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `hutang_id` INTEGER NOT NULL, `urutan` INTEGER NOT NULL, `jatuh_tempo` TEXT NOT NULL, `nominal` INTEGER NOT NULL, FOREIGN KEY(`hutang_id`) REFERENCES `hutang`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hutangId",
+            "columnName": "hutang_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "urutan",
+            "columnName": "urutan",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "jatuhTempo",
+            "columnName": "jatuh_tempo",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nominal",
+            "columnName": "nominal",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_jadwal_hutang_hutang_id_urutan",
+            "unique": true,
+            "columnNames": [
+              "hutang_id",
+              "urutan"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_jadwal_hutang_hutang_id_urutan` ON `${TABLE_NAME}` (`hutang_id`, `urutan`)"
+          },
+          {
+            "name": "index_jadwal_hutang_jatuh_tempo",
+            "unique": false,
+            "columnNames": [
+              "jatuh_tempo"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_jadwal_hutang_jatuh_tempo` ON `${TABLE_NAME}` (`jatuh_tempo`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "hutang",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "hutang_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "alert_terkirim",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sumber` TEXT NOT NULL, `periode` TEXT NOT NULL, `tingkat` TEXT NOT NULL, `dikirim_utc` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sumber",
+            "columnName": "sumber",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "periode",
+            "columnName": "periode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tingkat",
+            "columnName": "tingkat",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dikirimUtc",
+            "columnName": "dikirim_utc",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_alert_terkirim_sumber_periode_tingkat",
+            "unique": true,
+            "columnNames": [
+              "sumber",
+              "periode",
+              "tingkat"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_alert_terkirim_sumber_periode_tingkat` ON `${TABLE_NAME}` (`sumber`, `periode`, `tingkat`)"
+          }
+        ]
+      },
+      {
+        "tableName": "log_aktivitas",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `waktu_utc` INTEGER NOT NULL, `aksi` TEXT NOT NULL, `tabel` TEXT, `data_id` INTEGER, `ringkasan` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "waktuUtc",
+            "columnName": "waktu_utc",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aksi",
+            "columnName": "aksi",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tabel",
+            "columnName": "tabel",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dataId",
+            "columnName": "data_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "ringkasan",
+            "columnName": "ringkasan",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "pengaturan",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`kunci` TEXT NOT NULL, `nilai` TEXT NOT NULL, PRIMARY KEY(`kunci`))",
+        "fields": [
+          {
+            "fieldPath": "kunci",
+            "columnName": "kunci",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nilai",
+            "columnName": "nilai",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "kunci"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4e31bf2cb2ea4d113aed1a13dec22d26')"
+    ]
+  }
+}

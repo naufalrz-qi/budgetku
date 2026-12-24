@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="latar_ikon">#0B5D4E</color>
+
+    <!-- Harus turunan AppCompat, karena dialog sidik jari di Android 8 memakainya. -->
+    <style name="Theme.Budgetku" parent="Theme.AppCompat.DayNight.NoActionBar" />
+</resources>

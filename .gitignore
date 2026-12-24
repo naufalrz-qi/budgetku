@@ -1,0 +1,19 @@
+# Rahasia: jangan pernah masuk Git
+rahasia.properties
+*.jks
+*.keystore
+
+# Hasil build dan setelan komputer masing-masing
+.gradle/
+build/
+.kotlin/
+local.properties
+.idea/
+.claude/
+*.iml
+captures/
+.DS_Store
+
+# Data asli pengguna
+*.db
+*.budgetku

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Tiga batang yang makin pendek: jatah yang terpakai dari hari ke hari. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,36h36a4,4 0 0 1 0,8h-36a4,4 0 0 1 0,-8z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,50h24a4,4 0 0 1 0,8h-24a4,4 0 0 1 0,-8z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,64h12a4,4 0 0 1 0,8h-12a4,4 0 0 1 0,-8z" />
+</vector>
