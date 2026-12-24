@@ -1,5 +1,6 @@
 package id.budgetku
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
@@ -24,6 +25,7 @@ class MainActivity : FragmentActivity() {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         }
         enableEdgeToEdge()
+        if (savedInstanceState == null) bacaTujuan(intent)
         setContent {
             TemaBudgetku {
                 AplikasiBudgetku(
@@ -33,6 +35,15 @@ class MainActivity : FragmentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        bacaTujuan(intent)
+    }
+
+    private fun bacaTujuan(intent: Intent) {
+        intent.getLongExtra(Pengingat.HUTANG, 0).takeIf { it > 0 }?.let { aplikasi.hutangDibuka.value = it }
     }
 
     override fun onStart() {

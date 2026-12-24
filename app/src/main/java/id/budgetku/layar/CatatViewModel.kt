@@ -1,38 +1,58 @@
 package id.budgetku.layar
 
+import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import id.budgetku.data.BudgetkuDatabase
 import id.budgetku.data.BukuKas
 import id.budgetku.data.Catatan
+import id.budgetku.data.Foto
 import id.budgetku.data.JenisTransaksi
+import id.budgetku.data.PenyimpanNota
 import id.budgetku.data.Transaksi
+import id.budgetku.inti.InputDitolak
+import id.budgetku.inti.Kalkulator
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class IsiCatat(
     /** null berarti transaksi baru. */
     val id: Long? = null,
     val jenis: JenisTransaksi = JenisTransaksi.KELUAR,
-    val nominal: Long = 0,
+    /** Angka dan operator persis seperti yang diketik, misalnya "25000+12500". */
+    val ketikan: String = "",
     val dompetId: Long,
+    /** Hanya untuk pindah uang. */
+    val dompetTujuanId: Long? = null,
+    val biayaAdmin: Long = 0,
     val kategoriId: Long? = null,
     val tanggal: LocalDate,
     val catatan: String = "",
     val takTerduga: Boolean = false,
+    val foto: List<Foto> = emptyList(),
+    val pesanFoto: String? = null,
+    val memuatFoto: Boolean = false,
     /** Id kategori ke jumlah pemakaian, supaya yang paling sering dipakai ada paling depan. */
     val seringDipakai: Map<Long, Int> = emptyMap(),
-)
+) {
+    /** null berarti hitungannya belum bisa diselesaikan, misalnya dibagi nol. */
+    val nominal: Long?
+        get() = try {
+            Kalkulator.hitung(ketikan)
+        } catch (_: InputDitolak) {
+            null
+        }
+}
 
 /** Logika di belakang layar catat. Semua pemeriksaan isian ada di BukuKas, bukan di sini. */
 class CatatViewModel(
     private val db: BudgetkuDatabase,
     private val buku: BukuKas,
+    private val nota: PenyimpanNota,
     private val utama: UtamaViewModel,
 ) : ViewModel() {
     /** null berarti tidak ada yang sedang dicatat. */
@@ -43,16 +63,21 @@ class CatatViewModel(
 
     private var tersimpanPada = -JEDA_TEKAN_GANDA
 
-    fun mulaiBaru() {
+    /** Naik tiap formulir dibuka, supaya foto yang telat selesai tidak masuk ke formulir berikutnya. */
+    private var formulir = 0
+
+    /** @param asal diisi untuk pindah uang dari halaman satu dompet. */
+    fun mulaiBaru(asal: Long? = null) {
         // Tombol + muncul tepat di bekas tempat tombol Simpan, jadi tekanan keduanya bisa mendarat di sini.
         if (SystemClock.elapsedRealtime() - tersimpanPada < JEDA_TEKAN_GANDA) return
         viewModelScope.launch {
-            val dompet = db.dompetDao().pantauSemua().first().filter { !it.diarsipkan }
-            if (dompet.isEmpty()) return@launch utama.kabari(Kabar("Tambah dompet dulu."))
-            // Dompet yang terakhir dipakai belanja langsung terpilih, supaya mencatat cukup beberapa ketukan.
-            val terakhir = db.transaksiDao().pantau(jenis = listOf(JenisTransaksi.KELUAR), batas = 1).first().firstOrNull()
-            val terpilih = dompet.find { it.id == terakhir?.transaksi?.dompetId } ?: dompet.first()
-            buka(IsiCatat(dompetId = terpilih.id, tanggal = LocalDate.now(), seringDipakai = seringDipakai()))
+            val dompet = asal ?: utama.dompetTerakhir() ?: return@launch utama.kabari(Kabar("Tambah dompet dulu."))
+            buka(
+                IsiCatat(
+                    jenis = if (asal == null) JenisTransaksi.KELUAR else JenisTransaksi.MUTASI,
+                    dompetId = dompet, tanggal = LocalDate.now(), seringDipakai = db.transaksiDao().seringDipakai(),
+                )
+            )
         }
     }
 
@@ -60,9 +85,11 @@ class CatatViewModel(
         viewModelScope.launch {
             buka(
                 IsiCatat(
-                    id = t.id, jenis = t.jenis, nominal = t.nominal, dompetId = t.dompetId, kategoriId = t.kategoriId,
-                    tanggal = LocalDate.parse(t.tanggalLokal), catatan = t.catatan, takTerduga = t.takTerduga,
-                    seringDipakai = seringDipakai(),
+                    id = t.id, jenis = t.jenis, ketikan = t.nominal.toString(), dompetId = t.dompetId,
+                    dompetTujuanId = t.dompetTujuanId, biayaAdmin = db.transaksiDao().biayaAdmin(t.id)?.nominal ?: 0,
+                    kategoriId = t.kategoriId, tanggal = LocalDate.parse(t.tanggalLokal), catatan = t.catatan,
+                    takTerduga = t.takTerduga, foto = db.notaDao().milik(t.id).map { Foto(it.namaFile, it.ukuran) },
+                    seringDipakai = db.transaksiDao().seringDipakai(),
                 )
             )
         }
@@ -70,15 +97,11 @@ class CatatViewModel(
 
     private fun buka(isi: IsiCatat) {
         tombol.siapkan()
+        formulir++
         _isi.value = isi
         utama.tutupLembar()
         utama.buka(Tempat.Catat)
     }
-
-    private suspend fun seringDipakai(): Map<Long, Int> =
-        listOf(JenisTransaksi.KELUAR, JenisTransaksi.MASUK)
-            .flatMap { db.transaksiDao().totalPerKategori(it, awal = "0000-01-01", akhir = "9999-12-31") }
-            .associate { it.id to it.kali }
 
     fun ubahIsi(ubah: (IsiCatat) -> IsiCatat) {
         if (tombol.keadaan.value.terkunci) return
@@ -86,13 +109,31 @@ class CatatViewModel(
         tombol.isianBerubah()
     }
 
-    /** @param tombol satu tuts, "0" sampai "9" atau "000". */
-    fun ketik(tombol: String) = ubahIsi { isi ->
-        val baru = "${isi.nominal}$tombol".toLong()
-        if (baru > NOMINAL_MAKSIMAL) isi else isi.copy(nominal = baru)
+    fun pilihJenis(jenis: JenisTransaksi) =
+        ubahIsi { it.copy(jenis = jenis, kategoriId = null, dompetTujuanId = null, biayaAdmin = 0) }
+
+    fun ketik(tuts: String) = ubahIsi { it.copy(ketikan = Kalkulator.tekan(it.ketikan, tuts)) }
+
+    fun hapusAngka() = ubahIsi { it.copy(ketikan = it.ketikan.dropLast(1)) }
+
+    fun kosongkan() = ubahIsi { it.copy(ketikan = "") }
+
+    /** Foto yang gagal tidak menghalangi transaksinya. */
+    fun tambahFoto(sumber: Uri) {
+        val formulirIni = formulir
+        ubahIsi { it.copy(pesanFoto = null, memuatFoto = true) }
+        viewModelScope.launch {
+            val hasil = runCatching { nota.simpan(sumber) }
+            val pesan = hasil.exceptionOrNull()?.let { if (it is InputDitolak) it.message else throw it }
+            if (formulir != formulirIni) return@launch
+            _isi.value = _isi.value?.let {
+                val foto = (it.foto + listOfNotNull(hasil.getOrNull())).take(BukuKas.MAKS_FOTO)
+                it.copy(foto = foto, pesanFoto = pesan, memuatFoto = false)
+            }
+        }
     }
 
-    fun hapusAngka() = ubahIsi { it.copy(nominal = it.nominal / 10) }
+    fun buangFoto(foto: Foto) = ubahIsi { it.copy(foto = it.foto - foto) }
 
     fun batal() {
         _isi.value = null
@@ -101,19 +142,22 @@ class CatatViewModel(
 
     fun simpan() {
         val isi = _isi.value ?: return
-        val catatan = Catatan(
-            jenis = isi.jenis, nominal = isi.nominal, dompetId = isi.dompetId, tanggal = isi.tanggal,
-            kategoriId = isi.kategoriId, catatan = isi.catatan, takTerduga = isi.takTerduga,
-        )
+        val pindah = isi.jenis == JenisTransaksi.MUTASI
         tombol.tekan(
             simpan = {
-                if (isi.id == null) {
-                    val id = buku.catat(catatan)
-                    Kabar(utama.denganPeringatan("Tersimpan.", isi.dompetId), "Lihat") { utama.lihat(id) }
-                } else {
-                    buku.ubah(isi.id, catatan)
-                    Kabar(utama.denganPeringatan("Tersimpan.", isi.dompetId))
+                if (isi.memuatFoto) throw InputDitolak("Fotonya masih diproses. Coba lagi sebentar.")
+                val catatan = Catatan(
+                    jenis = isi.jenis, nominal = Kalkulator.hitung(isi.ketikan), dompetId = isi.dompetId, tanggal = isi.tanggal,
+                    kategoriId = isi.kategoriId, dompetTujuanId = isi.dompetTujuanId, biayaAdmin = isi.biayaAdmin,
+                    catatan = isi.catatan, takTerduga = isi.takTerduga, foto = isi.foto,
+                )
+                val id = isi.id?.also { buku.ubah(it, catatan) } ?: buku.catat(catatan)
+                val teks = when {
+                    isi.pesanFoto != null -> "Foto gagal disimpan. Transaksi tetap tercatat."
+                    pindah -> "Uang dipindahkan."
+                    else -> "Tersimpan."
                 }
+                Kabar(utama.denganPeringatan(teks, isi.dompetId, isi.dompetTujuanId), "Lihat") { utama.lihat(id) }
             },
             berhasil = { kabar ->
                 tersimpanPada = SystemClock.elapsedRealtime()
@@ -124,8 +168,6 @@ class CatatViewModel(
     }
 
     private companion object {
-        /** 12 angka, sama dengan batas Kalkulator. */
-        const val NOMINAL_MAKSIMAL = 999_999_999_999
         const val JEDA_TEKAN_GANDA = 500L
     }
 }

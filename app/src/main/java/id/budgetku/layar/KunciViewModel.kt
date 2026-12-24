@@ -30,11 +30,17 @@ data class KeadaanKunci(
     val sibuk: Boolean = false,
 )
 
-/** Logika di belakang layar kunci, seperti View di Django. Tampilannya ada di LayarKunci.kt. */
+/**
+ * Logika di belakang layar kunci, seperti View di Django. Tampilannya ada di LayarKunci.kt.
+ *
+ * @param gantiPin terisi berarti dipakai dari Pengaturan: PIN lama tetap diminta, lalu lanjut membuat PIN baru.
+ *   Fungsinya dipanggil setelah PIN baru tersimpan.
+ */
 class KunciViewModel(
     private val kunci: KunciAplikasi,
     private val sesi: Sesi,
     private val catat: (aksi: String) -> Unit,
+    private val gantiPin: (() -> Unit)? = null,
 ) : ViewModel() {
     private val _keadaan = MutableStateFlow(KeadaanKunci())
     val keadaan: StateFlow<KeadaanKunci> = _keadaan.asStateFlow()
@@ -45,13 +51,14 @@ class KunciViewModel(
     init {
         // Berjalan saat aplikasi dibuka, dan setiap kali aplikasi terkunci lagi.
         viewModelScope.launch {
-            sesi.terbuka.collect { terbuka -> if (!terbuka) mulaiDariAwal() }
+            sesi.terbuka.collect { terbuka -> if (!terbuka || gantiPin != null) mulaiDariAwal() }
         }
     }
 
     fun mulaiDariAwal() {
         pinBaru = ""
         hitungMundur?.cancel()
+        _keadaan.value = KeadaanKunci()
         viewModelScope.launch {
             val ada = withContext(Dispatchers.IO) { kunci.sudahDipasang() }
             _keadaan.value = KeadaanKunci(langkah = if (ada) Langkah.MASUK_PIN else Langkah.PIN_BARU)
@@ -86,7 +93,9 @@ class KunciViewModel(
                     _keadaan.value = KeadaanKunci(Langkah.PIN_BARU, pesan = "PIN tidak sama. Buat lagi dari awal.")
                 }
             }
-            Langkah.MASUK_PIN -> coba({ kunci.cobaPin(pin) }) { sesi.buka() }
+            Langkah.MASUK_PIN -> coba({ kunci.cobaPin(pin) }) {
+                if (gantiPin == null) sesi.buka() else _keadaan.value = KeadaanKunci(Langkah.PIN_BARU)
+            }
             else -> Unit
         }
     }
@@ -108,7 +117,8 @@ class KunciViewModel(
                 }
                 pinBaru = ""
                 catat(aksi)
-                sesi.buka()
+                _keadaan.value = KeadaanKunci()
+                if (gantiPin == null) sesi.buka() else gantiPin()
             } catch (galat: GagalMenyimpan) {
                 _keadaan.value = kini.copy(pesan = galat.message)
             }

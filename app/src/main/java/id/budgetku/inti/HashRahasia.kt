@@ -37,7 +37,8 @@ object HashRahasia {
         return MessageDigest.isEqual(hash, hitung(rahasia, garam, iterasi))
     }
 
-    private fun hitung(rahasia: String, garam: ByteArray, iterasi: Int): ByteArray {
+    /** Dipakai juga untuk membuat kunci file backup dari password. */
+    internal fun hitung(rahasia: String, garam: ByteArray, iterasi: Int): ByteArray {
         val spek = PBEKeySpec(rahasia.toCharArray(), garam, iterasi, PANJANG_BIT)
         try {
             return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spek).encoded

@@ -1,28 +1,26 @@
 package id.budgetku.layar
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import id.budgetku.inti.KodePemulihan
 import id.budgetku.inti.PANJANG_PIN
 
+/** @param onTutup hanya terisi saat ganti PIN dari Pengaturan, karena layar kunci sendiri tidak bisa ditutup. */
 @Composable
 fun LayarKunci(
     keadaan: KeadaanKunci,
@@ -54,21 +55,23 @@ fun LayarKunci(
     onKirimKode: () -> Unit,
     onKodeTersimpan: () -> Unit,
     onKembali: () -> Unit,
+    onTutup: (() -> Unit)? = null,
 ) {
-    Scaffold { batas ->
+    Scaffold(topBar = { if (onTutup != null) BarJudul("Ganti PIN", onTutup) }) { batas ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(batas)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = if (onTutup == null) 48.dp else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when (keadaan.langkah) {
-                Langkah.MEMUAT -> CircularProgressIndicator()
+                // Hanya sekejap, jadi sengaja kosong supaya layarnya tidak berkedip.
+                Langkah.MEMUAT -> Unit
                 Langkah.PIN_BARU -> IsianPin(
-                    judul = "Buat PIN",
-                    penjelasan = "PIN $PANJANG_PIN angka ini diminta setiap kali aplikasi dibuka.",
+                    judul = if (onTutup == null) "Buat PIN" else "Buat PIN baru",
+                    penjelasan = "$PANJANG_PIN angka, diminta setiap kali aplikasi dibuka.",
                     keadaan = keadaan, onKetik = onKetik, onHapus = onHapus,
                 )
                 Langkah.ULANGI_PIN -> IsianPin(
@@ -81,7 +84,7 @@ fun LayarKunci(
                     // Sidik jari langsung diminta satu kali saat layar ini muncul.
                     LaunchedEffect(Unit) { if (bisaSidikJari) onSidikJari() }
                     IsianPin(
-                        judul = "Masukkan PIN",
+                        judul = if (onTutup == null) "Masukkan PIN" else "Masukkan PIN lama",
                         penjelasan = null,
                         keadaan = keadaan, onKetik = onKetik, onHapus = onHapus,
                     )
@@ -99,7 +102,7 @@ fun LayarKunci(
 
 @Composable
 private fun Judul(judul: String, penjelasan: String?) {
-    Text(judul, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+    Text(judul, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
     if (penjelasan != null) {
         Spacer(Modifier.height(8.dp))
         Text(
@@ -147,8 +150,8 @@ private fun IsianPin(
     ) {
         repeat(PANJANG_PIN) { ke ->
             val warna = if (ke < keadaan.isi.length) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outlineVariant
-            Box(Modifier.size(16.dp).background(warna, CircleShape))
+            else MaterialTheme.colorScheme.surfaceContainerHighest
+            Box(Modifier.size(14.dp).background(warna, CircleShape))
         }
     }
     Spacer(Modifier.height(16.dp))
@@ -165,25 +168,26 @@ private fun IsianPin(
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Spacer(Modifier.size(76.dp))
             TombolAngka('0', aktif, onKetik)
-            TextButton(
-                onClick = onHapus,
-                enabled = aktif && keadaan.isi.isNotEmpty(),
-                contentPadding = PaddingValues(0.dp),
-                modifier = Modifier.size(76.dp),
-            ) { Text("Hapus") }
+            IconButton(onHapus, Modifier.size(76.dp), enabled = aktif && keadaan.isi.isNotEmpty()) {
+                Icon(Ikon.HapusAngka, contentDescription = "Hapus")
+            }
         }
     }
 }
 
 @Composable
 private fun TombolAngka(angka: Char, aktif: Boolean, onKetik: (Char) -> Unit) {
-    FilledTonalButton(
-        onClick = { onKetik(angka) },
-        enabled = aktif,
-        shape = CircleShape,
-        contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.size(76.dp),
-    ) { Text(angka.toString(), style = MaterialTheme.typography.headlineSmall) }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(76.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(aktif, role = Role.Button) { onKetik(angka) },
+    ) {
+        Text(
+            angka.toString(),
+            style = MaterialTheme.typography.headlineSmall,
+            color = if (aktif) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+        )
+    }
 }
 
 @Composable
@@ -203,16 +207,18 @@ private fun CatatKode(keadaan: KeadaanKunci, onKodeTersimpan: () -> Unit) {
         textAlign = TextAlign.Center,
     )
     Spacer(Modifier.height(24.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = sudahDicatat, onCheckedChange = { sudahDicatat = it }, enabled = !keadaan.sibuk)
+    Row(
+        modifier = Modifier.clip(MaterialTheme.shapes.medium)
+            .toggleable(sudahDicatat, enabled = !keadaan.sibuk, role = Role.Checkbox) { sudahDicatat = it }
+            .heightIn(min = 48.dp).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = sudahDicatat, onCheckedChange = null, enabled = !keadaan.sibuk)
         Text("Kode sudah aku catat")
     }
     Pesan(keadaan)
-    Button(
-        onClick = onKodeTersimpan,
-        enabled = sudahDicatat && !keadaan.sibuk,
-        modifier = Modifier.fillMaxWidth(),
-    ) { Text(if (keadaan.sibuk) "Menyimpan..." else "Simpan PIN dan buka aplikasi") }
+    TombolUtama(if (keadaan.sibuk) "Menyimpan..." else "Simpan PIN", aktif = sudahDicatat && !keadaan.sibuk, onKlik = onKodeTersimpan)
 }
 
 @Composable
@@ -227,19 +233,8 @@ private fun MasukKode(
         penjelasan = "Kode ${KodePemulihan.PANJANG} karakter yang kamu catat saat membuat PIN.",
     )
     Spacer(Modifier.height(24.dp))
-    OutlinedTextField(
-        value = keadaan.isi,
-        onValueChange = onUbahKode,
-        label = { Text("Kode pemulihan") },
-        singleLine = true,
-        enabled = !keadaan.sibuk && keadaan.tungguDetik == 0L,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    IsianTeks("Kode pemulihan", keadaan.isi, panjangMaksimal = 40, onUbahKode)
     Pesan(keadaan)
-    Button(
-        onClick = onKirimKode,
-        enabled = !keadaan.sibuk && keadaan.tungguDetik == 0L,
-        modifier = Modifier.fillMaxWidth(),
-    ) { Text("Periksa kode") }
+    TombolUtama("Periksa kode", aktif = !keadaan.sibuk && keadaan.tungguDetik == 0L, onKlik = onKirimKode)
     TextButton(onClick = onKembali, enabled = !keadaan.sibuk) { Text("Kembali ke PIN") }
 }

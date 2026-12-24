@@ -104,4 +104,25 @@ class TeksTest {
         assertEquals("Rabu, 2 Des", kapan(LocalDate.of(2026, 12, 2), hariIni))
         assertEquals("Rabu, 31 Des 2025", kapan(LocalDate.of(2025, 12, 31), hariIni))
     }
+
+    @Test
+    fun `sensor menutup semua nominal di dalam kalimat`() {
+        assertEquals(
+            "Tersimpan. Bank jadi minus Rp\u2022\u2022\u2022\u2022\u2022\u2022. Sudah 83% terpakai.",
+            tutupNominal("Tersimpan. Bank jadi minus \u2212Rp1.250.000. Sudah 83% terpakai."),
+        )
+        assertEquals("Pembayaran $NOMINAL_TERTUTUP melebihi sisa hutang $NOMINAL_TERTUTUP.", tutupNominal("Pembayaran Rp5 melebihi sisa hutang Rp0."))
+    }
+
+    @Test
+    fun `ringkasan jadwal cicilan`() {
+        val isi = IsiHutang(dompetId = 1, tempoPertama = LocalDate.of(2099, 1, 31), dicicil = true)
+        assertNull(isi.pratinjau)
+        assertNull(isi.copy(pokok = 1_000_000, kali = 1).pratinjau)
+        assertEquals("3 kali Rp333.333, terakhir Rp333.334. Selesai 31 Mar 2099.", isi.copy(pokok = 1_000_000, kali = 3).pratinjau)
+        assertEquals("2 kali Rp500.000. Selesai 28 Feb 2099.", isi.copy(pokok = 1_000_000, kali = 2).pratinjau)
+        assertEquals(listOf("jatuh tempo hari ini", "jatuh tempo besok", "3 hari lagi", "telat 2 hari"), listOf(0L, 1L, 3L, -2L).map {
+            tempo(LocalDate.of(2026, 12, 5).plusDays(it), LocalDate.of(2026, 12, 5))
+        })
+    }
 }

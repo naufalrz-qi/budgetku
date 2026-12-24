@@ -2,9 +2,15 @@
 
 Aplikasi pencatat uang pribadi untuk Android. Semua data tersimpan di HP, tanpa internet.
 
-Status: **Fase 4, langkah 1**. Yang sudah ada: database lengkap, data contoh, PIN, sidik jari, kode pemulihan, serta layar dompet, kategori, pemasukan, dan pengeluaran (catat, ubah, hapus, pulihkan, cari).
+Status: **semua fitur versi 1.0 sudah ada**, tinggal diuji di HP.
 
-Belum ada: kalkulator di keypad, pindah uang, cocokkan saldo, budget, hutang, laporan, foto nota, sensor nominal, dan backup.
+- **Catat** pengeluaran, pemasukan, dan pindah uang dengan keypad kalkulator, catatan, dan foto nota
+- **Dompet** dengan saldo otomatis, dan cocokkan saldo kalau angkanya beda dengan uang aslinya
+- **Budget** sebulan yang dibagi jadi jatah per hari, dengan peringatan sebelum lewat
+- **Hutang dan pinjaman**, sekali bayar atau dicicil, dengan pengingat sekitar pukul 09.00
+- **Laporan** per hari, minggu, bulan, atau rentang tanggal
+- **Backup** jadi satu file terkunci password, dan pulihkan di HP baru
+- **Kunci** PIN dan sidik jari, kode pemulihan, serta tombol untuk menyembunyikan semua nominal
 
 **Belum pernah dicoba di HP asli.** Layarnya baru diuji lewat simulasi di komputer.
 
@@ -39,7 +45,7 @@ Buka tab **Terminal** di Android Studio.
 .\gradlew connectedDebugAndroidTest
 ```
 
-Perintah pertama berjalan di komputer dan menguji aturan PIN, kalkulator, periode, jatah, cicilan, kunci tombol simpan, dan teks di layar. Perintah kedua butuh HP tersambung dan menguji database: saldo, mutasi, budget, hutang, dan laporan.
+Perintah pertama berjalan di komputer dan menguji aturan PIN, kalkulator, periode, jatah, cicilan, kunci file backup, kunci tombol simpan, dan teks di layar. Perintah kedua butuh HP tersambung dan menguji database: saldo, mutasi, budget, hutang, laporan, serta backup dan pulihkan.
 
 ## Menyimpan ke Git
 
@@ -66,19 +72,23 @@ Versi asli berisi data kosong dan memblokir tangkapan layar. Versi ini butuh tan
 
 | Folder | Isi |
 | --- | --- |
-| `app/src/main/java/id/budgetku/inti` | Aturan yang tidak butuh Android: PIN, hash, format rupiah, kalkulator, periode, jatah, cicilan |
-| `app/src/main/java/id/budgetku/data` | Tabel, query, data awal, dan `BukuKas`: satu-satunya pintu untuk mengubah data |
+| `app/src/main/java/id/budgetku/inti` | Aturan yang tidak butuh Android: PIN, hash, format rupiah, kalkulator, periode, jatah, cicilan, kunci file backup |
+| `app/src/main/java/id/budgetku/data` | Tabel, query, data awal, foto nota, backup, dan `BukuKas`: satu-satunya pintu untuk mengubah data |
 | `app/src/main/java/id/budgetku/layar` | Tampilan dan logika tiap layar |
 | `app/src/test` | Test yang berjalan di komputer |
 | `app/src/androidTest` | Test yang berjalan di HP |
 | `gradle/libs.versions.toml` | Semua nomor versi |
 
-## Fase 3 selesai kalau
+## Yang harus dicek di HP
 
 - [ ] Kedua perintah test lulus
 - [ ] Saldo di versi uji sama dengan tabel di atas
 - [ ] PIN salah 5 kali memunculkan "Coba lagi dalam 30 detik."
 - [ ] Lupa PIN bisa diatasi dengan kode pemulihan
 - [ ] Aplikasi terkunci lagi setelah 1 menit ditinggal
+- [ ] Mencatat satu pengeluaran selesai dalam 10 detik
+- [ ] Foto nota dari kamera dan galeri tersimpan, dan tulisannya terbaca
+- [ ] Pengingat hutang muncul sekitar pukul 09.00, dan membuka hutangnya saat diketuk
+- [ ] Backup ke Google Drive atau laptop bisa dipulihkan lagi
 - [ ] Versi asli terpasang di HP dan bisa dibuka
 - [ ] Semua file sudah masuk Git, kecuali `rahasia.properties` dan `kunci-budgetku.jks`

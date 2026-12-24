@@ -24,7 +24,11 @@ data class Catatan(
     val biayaAdmin: Long = 0,
     val catatan: String = "",
     val takTerduga: Boolean = false,
+    /** Foto nota yang berkasnya sudah ada di PenyimpanNota. */
+    val foto: List<Foto> = emptyList(),
 )
+
+data class Foto(val nama: String, val ukuran: Long)
 
 data class SetelanBudget(
     val total: Long,
@@ -60,6 +64,20 @@ data class AlertBudget(
 /** Jadwal tertua yang belum lunas dari satu hutang. */
 data class JadwalBerikut(val hutang: Hutang, val tempo: LocalDate, val sisa: Long)
 
+/** Semua angka di layar utama selain saldo. */
+data class Ringkasan(
+    /** null berarti budget belum pernah diisi. */
+    val jatah: Jatah?,
+    val tingkatJatah: TingkatAlert?,
+    /** Selain jatah hari ini, karena itu sudah punya tempat sendiri di layar utama. */
+    val alert: List<AlertBudget>,
+    val hutangTerdekat: JadwalBerikut?,
+    /** Hutang lain yang juga sudah waktunya diingatkan. */
+    val pengingatLain: List<JadwalBerikut>,
+    val backupTerakhir: LocalDate?,
+    val perluBackup: Boolean,
+)
+
 data class Laporan(
     val masuk: Long,
     val keluar: Long,
@@ -93,6 +111,7 @@ class BukuKas(
         periksa(isi)
         val id = db.transaksiDao().tambah(isi.jadiTransaksi())
         if (isi.biayaAdmin > 0) db.transaksiDao().tambah(biayaAdmin(isi, id))
+        simpanFoto(id, isi.foto)
         log("Tambah", "transaksi", id)
         id
     }
@@ -110,6 +129,7 @@ class BukuKas(
             isi.biayaAdmin > 0 -> dao.tambah(biayaAdmin(isi, id))
             adminLama != null -> dao.tandaiDihapus(adminLama.id, kiniUtc)
         }
+        simpanFoto(id, isi.foto)
         log("Ubah", "transaksi", id)
     }
 
@@ -152,8 +172,19 @@ class BukuKas(
         selisih
     }
 
+    /** Berkas foto yang tidak dipakai lagi dibersihkan PenyimpanNota saat aplikasi dibuka berikutnya. */
+    private suspend fun simpanFoto(transaksiId: Long, foto: List<Foto>) {
+        val lama = db.notaDao().milik(transaksiId)
+        db.notaDao().hapus(lama.filter { n -> foto.none { it.nama == n.namaFile } })
+        db.notaDao().tambah(
+            foto.filter { f -> lama.none { it.namaFile == f.nama } }
+                .map { Nota(transaksiId = transaksiId, namaFile = it.nama, ukuran = it.ukuran) }
+        )
+    }
+
     private suspend fun periksa(isi: Catatan) {
         require(isi.jenis in BISA_DICATAT)
+        tolakJika(isi.foto.size > MAKS_FOTO) { "Paling banyak $MAKS_FOTO foto." }
         wajibLebihDariNol(isi.nominal)
         if (isi.jenis == JenisTransaksi.MUTASI) {
             tolakJika(isi.dompetTujuanId == null) { "Pilih dompet tujuan." }
@@ -294,6 +325,19 @@ class BukuKas(
     /** null berarti budget belum pernah diisi. */
     suspend fun jatahHariIni(): Jatah? = db.withReadTransaction { bacaBudget()?.let { (p, b) -> hitungJatah(p, b) } }
 
+    /** Jatah hari ini seandainya [isi] disimpan. Tidak mengubah apa pun. */
+    suspend fun pratinjauJatah(isi: SetelanBudget): Jatah =
+        db.withReadTransaction { hitungJatah(Periode.yangMemuat(hariIni, isi.tanggalGajian), isi) }
+
+    /** Periode budget yang memuat [hari]. Sebelum budget diisi, periodenya bulan kalender biasa. */
+    suspend fun periode(hari: LocalDate): Periode =
+        Periode.yangMemuat(hari, db.pengaturanDao().ambil(KunciAtur.TANGGAL_GAJIAN)?.toInt() ?: 1)
+
+    /** Batas tiap kategori di periode yang memuat [hari], sama dengan yang dipakai alert. */
+    suspend fun batasKategori(hari: LocalDate): Map<Long, Long> = db.withReadTransaction {
+        bacaBudget(hari)?.let { (periode, b) -> batasKategori(periode, b) }.orEmpty()
+    }
+
     /** Semua budget yang sedang kuning atau merah, untuk ditampilkan di layar utama. */
     suspend fun alertSekarang(): List<AlertBudget> = db.withReadTransaction { hitungAlert() }
 
@@ -309,9 +353,9 @@ class BukuKas(
         }
     }
 
-    private suspend fun bacaBudget(): Pair<Periode, SetelanBudget>? {
+    private suspend fun bacaBudget(hari: LocalDate = hariIni): Pair<Periode, SetelanBudget>? {
         val gajian = db.pengaturanDao().ambil(KunciAtur.TANGGAL_GAJIAN)?.toInt() ?: return null
-        val periode = Periode.yangMemuat(hariIni, gajian)
+        val periode = Periode.yangMemuat(hari, gajian)
         val baris = db.budgetDao().berlaku(periode.awal.toString())
         val total = baris.find { it.kategoriId == null && it.periode == PeriodeBudget.BULANAN } ?: return null
         return periode to SetelanBudget(
@@ -339,24 +383,31 @@ class BukuKas(
         )
     }
 
+    /** Kategori tetap tidak dipotong di periode pertama, karena sewa tetap dibayar penuh. */
+    private suspend fun batasKategori(periode: Periode, b: SetelanBudget): Map<Long, Long> {
+        val sejak = mulaiHitung(periode)
+        val tetap = db.kategoriDao().semua().filter { it.sifat == SifatKategori.TETAP }.map { it.id }.toSet()
+        return b.perKategori.mapValues { (id, nominal) -> if (id in tetap) nominal else periode.porsi(nominal, sejak) }
+    }
+
     private suspend fun hitungAlert(): List<AlertBudget> {
         val (periode, b) = bacaBudget() ?: return emptyList()
         val awal = periode.awal.toString()
         val sejak = mulaiHitung(periode)
         val jatah = hitungJatah(periode, b)
+        val batasKategori = batasKategori(periode, b)
         val keluar = db.transaksiDao().totalPerKategori(JenisTransaksi.KELUAR, sejak.toString(), periode.akhir.toString())
 
         fun alert(sumber: String, kapan: String, nama: String, terpakai: Long, batas: Long, tetap: Boolean = false) =
             tingkatAlert(terpakai, batas, b.ambangPersen, tetap)?.let { AlertBudget(sumber, kapan, nama, it, terpakai, batas) }
 
         return listOfNotNull(
-            alert("jatah_harian", hariIni.toString(), "Jatah hari ini", jatah.terpakaiHariIni, jatah.jatahHariIni),
+            alert(JATAH_HARIAN, hariIni.toString(), "Jatah hari ini", jatah.terpakaiHariIni, jatah.jatahHariIni),
             alert("budget_total", awal, "Budget bulanan", keluar.sumOf { it.total }, budgetTetap(b) + jatah.budgetHarian),
         ) + keluar.mapNotNull { k ->
-            val tetap = k.sifat == SifatKategori.TETAP
-            // Kategori tetap tidak dipotong di periode pertama, karena sewa tetap dibayar penuh.
-            val batas = b.perKategori[k.id]?.let { if (tetap) it else periode.porsi(it, sejak) }
-            batas?.let { alert("budget_kategori:${k.id}", awal, k.nama, k.total, it, tetap) }
+            batasKategori[k.id]?.let {
+                alert("budget_kategori:${k.id}", awal, k.nama, k.total, it, tetap = k.sifat == SifatKategori.TETAP)
+            }
         }
     }
 
@@ -445,14 +496,15 @@ class BukuKas(
     }
 
     /** Semua hutang dan piutang yang belum lunas, jatuh tempo terdekat lebih dulu. */
-    suspend fun jadwalBerikut(): List<JadwalBerikut> = db.withReadTransaction {
+    suspend fun jadwalBerikut(): List<JadwalBerikut> = db.withReadTransaction { hitungJadwalBerikut() }
+
+    private suspend fun hitungJadwalBerikut(): List<JadwalBerikut> =
         db.hutangDao().semua().filter { it.sisa > 0 }.map { h ->
             val jadwal = db.hutangDao().jadwal(h.hutang.id)
             val sisa = Cicilan.sisaTiapJadwal(jadwal.map { it.nominal }, h.dibayar)
             val ke = sisa.indexOfFirst { it > 0 }
             JadwalBerikut(h.hutang, LocalDate.parse(jadwal[ke].jatuhTempo), sisa[ke])
         }.sortedBy { it.tempo }
-    }
 
     suspend fun pengingatHariIni(): List<JadwalBerikut> = jadwalBerikut().filter { Cicilan.perluDiingatkan(hariIni, it.tempo) }
 
@@ -469,6 +521,36 @@ class BukuKas(
     private fun tolakJikaBerlebih(h: HutangRingkas, nominal: Long) = tolakJika(nominal > h.sisa) {
         "Pembayaran ${Rupiah.tulis(nominal)} melebihi sisa ${h.hutang.arah.name.lowercase()} ${Rupiah.tulis(h.sisa)}."
     }
+
+    // ---------- Layar utama, sensor, dan backup ----------
+
+    suspend fun ringkasan(): Ringkasan = db.withReadTransaction {
+        val jadwal = hitungJadwalBerikut()
+        val backup = db.pengaturanDao().ambil(KunciAtur.BACKUP_TERAKHIR)?.let(LocalDate::parse)
+        // Yang belum pernah backup dihitung sejak mulai memakai aplikasi, supaya hari pertama tidak langsung ditegur.
+        val sejak = backup ?: db.pengaturanDao().ambil(KunciAtur.MULAI_PAKAI)?.let(LocalDate::parse)
+        val alert = hitungAlert()
+        Ringkasan(
+            jatah = bacaBudget()?.let { (p, b) -> hitungJatah(p, b) },
+            tingkatJatah = alert.find { it.sumber == JATAH_HARIAN }?.tingkat,
+            alert = alert.filter { it.sumber != JATAH_HARIAN }.sortedByDescending { it.tingkat },
+            hutangTerdekat = jadwal.firstOrNull(),
+            pengingatLain = jadwal.drop(1).filter { Cicilan.perluDiingatkan(hariIni, it.tempo) },
+            backupTerakhir = backup,
+            perluBackup = sejak != null && sejak.plusDays(JARAK_BACKUP) < hariIni,
+        )
+    }
+
+    suspend fun aturSensor(nyala: Boolean) = db.withWriteTransaction {
+        db.pengaturanDao().simpan(Pengaturan(KunciAtur.SENSOR, if (nyala) "1" else "0"))
+    }
+
+    suspend fun catatBackup() = db.withWriteTransaction {
+        db.pengaturanDao().simpan(Pengaturan(KunciAtur.BACKUP_TERAKHIR, hariIni.toString()))
+        log("Backup")
+    }
+
+    suspend fun catatRestore() = db.withWriteTransaction { log("Restore") }
 
     // ---------- Laporan ----------
 
@@ -493,10 +575,15 @@ class BukuKas(
         }
     }
 
-    private suspend fun log(aksi: String, tabel: String, id: Long? = null) =
+    private suspend fun log(aksi: String, tabel: String? = null, id: Long? = null) =
         db.logDao().tambah(LogAktivitas(waktuUtc = kiniUtc, aksi = aksi, tabel = tabel, dataId = id))
 
-    private companion object {
-        val BISA_DICATAT = setOf(JenisTransaksi.MASUK, JenisTransaksi.KELUAR, JenisTransaksi.MUTASI)
+    companion object {
+        const val MAKS_FOTO = 3
+        private const val JATAH_HARIAN = "jatah_harian"
+
+        /** Pengingat muncul kalau backup terakhir lebih dari sekian hari. */
+        private const val JARAK_BACKUP = 7L
+        private val BISA_DICATAT = setOf(JenisTransaksi.MASUK, JenisTransaksi.KELUAR, JenisTransaksi.MUTASI)
     }
 }

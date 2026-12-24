@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -25,10 +27,12 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -40,147 +44,296 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import id.budgetku.data.BudgetkuDatabase
-import id.budgetku.data.BukuKas
+import id.budgetku.BudgetkuApp
+import id.budgetku.Pengingat
 import kotlinx.coroutines.flow.collectLatest
 
 /** Semua layar setelah aplikasi terbuka: menentukan halaman mana yang tampil dan menyambungkan tombolnya. */
 @Composable
-fun LayarUtama(db: BudgetkuDatabase, buku: BukuKas, onKunci: () -> Unit) {
+fun LayarUtama(aplikasi: BudgetkuApp, pemilih: Pemilih) {
+    val (db, buku) = aplikasi.db to aplikasi.buku
     val utama = viewModel { UtamaViewModel(db, buku) }
-    val catat = viewModel { CatatViewModel(db, buku, utama) }
+    val catat = viewModel { CatatViewModel(db, buku, aplikasi.nota, utama) }
 
     val tumpukan by utama.tumpukan.collectAsStateWithLifecycle()
     val lembar by utama.lembar.collectAsStateWithLifecycle()
-    val saldo = utama.saldo.collectAsStateWithLifecycle().value ?: return
     val nama = utama.nama.collectAsStateWithLifecycle().value ?: return
+    val sensor = utama.sensor.collectAsStateWithLifecycle().value ?: return
     val tempat = tumpukan.lastOrNull() ?: return
-    val diTab = tempat == Tempat.Beranda || tempat == Tempat.Transaksi
 
     val snackbar = remember { SnackbarHostState() }
+    val sensorKini by rememberUpdatedState(sensor)
     LaunchedEffect(utama) {
         // collectLatest: kabar baru langsung menggantikan yang lama, tidak mengantre.
         utama.kabar.collectLatest { kabar ->
             val singkat = kabar.tombol == null && kabar.teks.length < 40
             val hasil = snackbar.showSnackbar(
-                message = kabar.teks,
+                message = if (sensorKini) tutupNominal(kabar.teks) else kabar.teks,
                 actionLabel = kabar.tombol,
                 duration = if (singkat) SnackbarDuration.Short else SnackbarDuration.Long,
             )
             if (hasil == SnackbarResult.ActionPerformed) kabar.aksi()
         }
     }
+    // Di formulir, kabar dari halaman sebelumnya letaknya tepat di atas tombol Simpan.
+    LaunchedEffect(tempat) {
+        if (tempat == Tempat.Catat || tempat == Tempat.Budget || tempat == Tempat.FormHutang) snackbar.currentSnackbarData?.dismiss()
+    }
 
-    // Kabar "Tersimpan" dari catatan sebelumnya letaknya tepat di atas tombol Simpan.
-    LaunchedEffect(tempat) { if (tempat == Tempat.Catat) snackbar.currentSnackbarData?.dismiss() }
-
-    BackHandler(enabled = tumpukan.size > 1) { if (tempat == Tempat.Catat) catat.batal() else utama.kembali() }
-
-    // Menyimpan kata pencarian dan posisi gulir tiap halaman selama pengguna membuka halaman lain.
-    val ingatan = rememberSaveableStateHolder()
-    Scaffold(
-        bottomBar = { if (diTab) BarBawah(tempat, onPilih = utama::keTab, onCatat = catat::mulaiBaru) },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { batas ->
-        Box(Modifier.padding(batas).consumeWindowInsets(batas)) {
-            ingatan.SaveableStateProvider(tempat.toString()) {
-                when (tempat) {
-                    Tempat.Mulai -> LayarMulai(
-                        dompet = saldo,
-                        onTambah = utama::dompetBaru,
-                        onUbah = utama::ubahDompet,
-                        onSelesai = { utama.keTab(Tempat.Beranda) },
-                    )
-                    Tempat.Beranda -> {
-                        val terakhir by remember { utama.transaksi(batas = 4) }.collectAsStateWithLifecycle(null)
-                        LayarBeranda(
-                            dompet = saldo,
-                            terakhir = terakhir,
-                            nama = nama,
-                            onPengaturan = { utama.buka(Tempat.Pengaturan) },
-                            onTambahDompet = { utama.dompetBaru() },
-                            onDompet = { utama.buka(Tempat.Dompet(it)) },
-                            onSemuaTransaksi = { utama.keTab(Tempat.Transaksi) },
-                            onLihat = utama::lihat,
-                        )
-                    }
-                    Tempat.Transaksi -> LayarTransaksi(
-                        nama = nama,
-                        ambil = { cari, jenis, jumlah -> utama.transaksi(jumlah, cari, jenis) },
-                        onLihat = utama::lihat,
-                        onSampah = { utama.buka(Tempat.Sampah) },
-                    )
-                    Tempat.Catat -> {
-                        val isi by catat.isi.collectAsStateWithLifecycle()
-                        val tombol by catat.tombol.keadaan.collectAsStateWithLifecycle()
-                        isi?.let {
-                            LayarCatat(
-                                isi = it,
-                                nama = nama,
-                                tombol = tombol,
-                                onUbahIsi = catat::ubahIsi,
-                                onKetik = catat::ketik,
-                                onHapusAngka = catat::hapusAngka,
-                                onRincian = { utama.bukaLembar(Lembar.Rincian) },
-                                onSimpan = catat::simpan,
-                                onBatal = catat::batal,
-                            )
-                        }
-                    }
-                    Tempat.Sampah -> {
-                        val daftar by remember { utama.sampah() }.collectAsStateWithLifecycle(null)
-                        LayarSampah(daftar, nama, onKembali = utama::kembali, onPulihkan = utama::pulihkan)
-                    }
-                    Tempat.Pengaturan -> LayarPengaturan(
-                        nama = nama,
-                        onKembali = utama::kembali,
-                        onKategori = { utama.buka(Tempat.Kategori) },
-                        onAktifkanDompet = utama::aktifkanDompet,
-                        onKunci = {
-                            utama.keHalamanAwal()
-                            onKunci()
-                        },
-                    )
-                    Tempat.Kategori -> LayarKategori(
-                        nama = nama,
-                        onKembali = utama::kembali,
-                        onBuka = { kategori, arah -> utama.bukaLembar(Lembar.FormKategori(kategori, arah)) },
-                    )
-                    is Tempat.Dompet -> {
-                        var jumlah by rememberSaveable { mutableIntStateOf(SEKALI_MUAT) }
-                        val transaksi by remember(jumlah) { utama.transaksi(jumlah, dompetId = tempat.id) }
-                            .collectAsStateWithLifecycle(null)
-                        // null sesaat setelah dompetnya dihapus, sebelum halamannya ikut tertutup.
-                        nama.dompet[tempat.id]?.let { dompet ->
-                            LayarDompet(
-                                dompet = dompet,
-                                saldo = saldo.find { it.id == dompet.id }?.saldo ?: 0,
-                                transaksi = transaksi,
-                                batas = jumlah,
-                                nama = nama,
-                                onKembali = utama::kembali,
-                                onUbah = { utama.ubahDompet(dompet.id) },
-                                onLihat = utama::lihat,
-                                onMuatLagi = { jumlah += SEKALI_MUAT },
-                            )
-                        }
-                    }
-                }
-            }
+    // Hutang dari notifikasi dibuka di atas halaman sekarang, jadi catatan yang belum selesai tidak hilang.
+    val hutangDibuka by aplikasi.hutangDibuka.collectAsStateWithLifecycle()
+    LaunchedEffect(hutangDibuka) {
+        hutangDibuka?.let { id ->
+            aplikasi.hutangDibuka.value = null
+            utama.tutupLembar()
+            if (id in nama.hutang) utama.buka(Tempat.RincianHutang(id))
         }
     }
 
-    lembar?.let { LembarBawah(it, nama, utama, catat) }
+    BackHandler(enabled = tumpukan.size > 1) { if (tempat == Tempat.Catat) catat.batal() else utama.kembali() }
+
+    CompositionLocalProvider(LocalSensor provides sensor) {
+        // Menyimpan kata pencarian dan posisi gulir tiap halaman selama pengguna membuka halaman lain.
+        val ingatan = rememberSaveableStateHolder()
+        Scaffold(
+            bottomBar = { if (tempat in TAB) BarBawah(tempat, onPilih = utama::keTab, onCatat = catat::mulaiBaru) },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { batas ->
+            Box(Modifier.padding(batas).consumeWindowInsets(batas)) {
+                ingatan.SaveableStateProvider(tempat.toString()) { Halaman(tempat, aplikasi, pemilih, nama, utama, catat) }
+            }
+        }
+        lembar?.let { LembarBawah(it, nama, aplikasi, pemilih, utama, catat) }
+    }
+}
+
+@Composable
+private fun Halaman(
+    tempat: Tempat,
+    aplikasi: BudgetkuApp,
+    pemilih: Pemilih,
+    nama: Nama,
+    utama: UtamaViewModel,
+    catat: CatatViewModel,
+) {
+    val (db, buku) = aplikasi.db to aplikasi.buku
+    val budget = viewModel { BudgetViewModel(buku, utama) }
+    val formHutang = viewModel { HutangViewModel(db, buku, utama) }
+    val backup = viewModel { BackupViewModel(aplikasi, aplikasi.cadangan, utama) }
+    val saldo = utama.saldo.collectAsStateWithLifecycle().value ?: return
+
+    when (tempat) {
+        Tempat.Mulai -> LayarMulai(
+            dompet = saldo,
+            onTambah = utama::dompetBaru,
+            onUbah = utama::ubahDompet,
+            onPulihkan = { backup.buka(memulihkan = true) },
+            onSelesai = {
+                utama.mulaiLagi()
+                budget.buka()
+            },
+        )
+        Tempat.Beranda -> {
+            val terakhir by remember { utama.transaksi(batas = 5) }.collectAsStateWithLifecycle(null)
+            val ringkasan = utama.ringkasan.collectAsStateWithLifecycle().value ?: return
+            LayarBeranda(
+                dompet = saldo,
+                ringkasan = ringkasan,
+                terakhir = terakhir,
+                nama = nama,
+                onSensor = utama::aturSensor,
+                onPengaturan = { utama.buka(Tempat.Pengaturan) },
+                onBudget = budget::buka,
+                onHutang = { utama.buka(Tempat.RincianHutang(it)) },
+                onBayar = utama::bayar,
+                onBackup = backup::buka,
+                onTambahDompet = utama::dompetBaru,
+                onDompet = { utama.buka(Tempat.Dompet(it)) },
+                onSemuaTransaksi = { utama.keTab(Tempat.Transaksi) },
+                onLihat = utama::lihat,
+            )
+        }
+        Tempat.Transaksi -> LayarTransaksi(
+            nama = nama,
+            ambil = { cari, jenis, jumlah -> utama.transaksi(jumlah, cari, jenis) },
+            onLihat = utama::lihat,
+            onSampah = { utama.buka(Tempat.Sampah) },
+        )
+        Tempat.Hutang -> {
+            val daftar = utama.hutang.collectAsStateWithLifecycle().value ?: return
+            LayarHutang(daftar, onTambah = formHutang::mulaiBaru, onBuka = { utama.buka(Tempat.RincianHutang(it)) })
+        }
+        is Tempat.RincianHutang -> {
+            // null sesaat setelah hutangnya dihapus, sebelum halamannya ikut tertutup.
+            val baris = utama.hutang.collectAsStateWithLifecycle().value?.find { it.ringkas.hutang.id == tempat.id } ?: return
+            val jadwal by remember { utama.jadwalHutang(tempat.id) }.collectAsStateWithLifecycle(emptyList())
+            val riwayat by remember { utama.riwayatHutang(tempat.id) }.collectAsStateWithLifecycle(emptyList())
+            LayarRincianHutang(
+                baris, jadwal, riwayat, nama,
+                onKembali = utama::kembali,
+                onUbah = { formHutang.mulaiUbah(tempat.id) },
+                onBayar = { utama.bayar(tempat.id) },
+                onHapus = { utama.hapusHutang(tempat.id) },
+                onLihat = utama::lihat,
+            )
+        }
+        Tempat.FormHutang -> {
+            val tombol by formHutang.tombol.keadaan.collectAsStateWithLifecycle()
+            LayarFormHutang(
+                isi = formHutang.isi ?: return,
+                nama = nama,
+                tombol = tombol,
+                onUbah = formHutang::ubah,
+                onSimpan = { formHutang.simpan { if (!Pengingat.diizinkan(aplikasi)) pemilih.mintaNotifikasi() } },
+                onKembali = utama::kembali,
+            )
+        }
+        Tempat.Laporan -> {
+            val laporan = viewModel { LaporanViewModel(db, buku) }
+            val pilihan by laporan.pilihan.collectAsStateWithLifecycle()
+            val hasil by laporan.hasil.collectAsStateWithLifecycle()
+            LayarLaporan(
+                pilihan, hasil, saldo,
+                onRentang = laporan::pilihRentang,
+                onMundur = { laporan.mundur() },
+                onMaju = { laporan.maju() },
+                onAwal = laporan::pilihAwal,
+                onAkhir = laporan::pilihAkhir,
+                onDompet = laporan::pilihDompet,
+            )
+        }
+        Tempat.Catat -> {
+            val isi by catat.isi.collectAsStateWithLifecycle()
+            val tombol by catat.tombol.keadaan.collectAsStateWithLifecycle()
+            LayarCatat(
+                isi = isi ?: return,
+                nama = nama,
+                tombol = tombol,
+                onUbahIsi = catat::ubahIsi,
+                onJenis = catat::pilihJenis,
+                onKetik = catat::ketik,
+                onHapusAngka = catat::hapusAngka,
+                onKosongkan = catat::kosongkan,
+                onRincian = { utama.bukaLembar(Lembar.Rincian) },
+                onBiayaLain = { utama.bukaLembar(Lembar.BiayaAdmin) },
+                onSimpan = catat::simpan,
+                onBatal = catat::batal,
+            )
+        }
+        Tempat.Sampah -> {
+            val transaksi by remember { utama.sampah() }.collectAsStateWithLifecycle(null)
+            val hutang by remember { utama.hutangDihapus() }.collectAsStateWithLifecycle(null)
+            LayarSampah(transaksi, hutang, nama, utama::kembali, utama::pulihkan, utama::pulihkanHutang)
+        }
+        Tempat.Budget -> {
+            val tombol by budget.tombol.keadaan.collectAsStateWithLifecycle()
+            LayarBudget(
+                isi = budget.isi ?: return,
+                pratinjau = budget.pratinjau,
+                peringatan = budget.peringatan,
+                nama = nama,
+                tombol = tombol,
+                onUbah = budget::ubah,
+                onSimpan = budget::simpan,
+                onBatalSimpan = budget::batalSimpan,
+                onKembali = utama::kembali,
+            )
+        }
+        Tempat.Backup -> {
+            val tombol by backup.tombol.keadaan.collectAsStateWithLifecycle()
+            val ringkasan by utama.ringkasan.collectAsStateWithLifecycle()
+            LayarBackup(
+                isi = backup.isi,
+                terakhir = ringkasan?.backupTerakhir,
+                tombol = tombol,
+                onUbah = backup::ubah,
+                onBuat = { backup.mintaLokasi(pemilih.buatFile) },
+                onPilihFile = { backup.pilihSumber(pemilih.bukaFile) },
+                onTanya = backup::tanyaYakin,
+                onPulihkan = backup::pulihkan,
+                onKembali = utama::kembali,
+            )
+        }
+        Tempat.Pengaturan -> {
+            val setelan by remember { utama.setelanBudget }.collectAsStateWithLifecycle(null)
+            val ringkasan by utama.ringkasan.collectAsStateWithLifecycle()
+            LayarPengaturan(
+                nama = nama,
+                budget = setelan,
+                backupTerakhir = ringkasan?.backupTerakhir,
+                onKembali = utama::kembali,
+                onBudget = budget::buka,
+                onKategori = { utama.buka(Tempat.Kategori) },
+                onSensor = utama::aturSensor,
+                onBackup = backup::buka,
+                onGantiPin = { utama.buka(Tempat.GantiPin) },
+                onAktivitas = { utama.buka(Tempat.Aktivitas) },
+                onAktifkanDompet = utama::aktifkanDompet,
+                onKunci = {
+                    utama.keHalamanAwal()
+                    aplikasi.sesi.kunci()
+                },
+            )
+        }
+        Tempat.GantiPin -> {
+            val kunci = viewModel(key = "ganti PIN") {
+                KunciViewModel(aplikasi.kunci, aplikasi.sesi, aplikasi::catat) {
+                    utama.tutup(Tempat.GantiPin)
+                    utama.kabari(Kabar("PIN sudah diganti."))
+                }
+            }
+            LaunchedEffect(kunci) { kunci.mulaiDariAwal() }
+            LayarKunci(kunci, bisaSidikJari = false, onSidikJari = {}, onTutup = utama::kembali)
+        }
+        Tempat.Aktivitas -> {
+            val daftar by remember { utama.aktivitas() }.collectAsStateWithLifecycle(null)
+            LayarAktivitas(daftar, remember { aplikasi.error.baca() }, onKembali = utama::kembali)
+        }
+        Tempat.Kategori -> LayarKategori(
+            nama = nama,
+            onKembali = utama::kembali,
+            onBuka = { kategori, arah -> utama.bukaLembar(Lembar.FormKategori(kategori, arah)) },
+        )
+        is Tempat.Dompet -> {
+            var jumlah by rememberSaveable { mutableIntStateOf(SEKALI_MUAT) }
+            val transaksi by remember(jumlah) { utama.transaksi(jumlah, dompetId = tempat.id) }.collectAsStateWithLifecycle(null)
+            // null sesaat setelah dompetnya dihapus, sebelum halamannya ikut tertutup.
+            val dompet = nama.dompet[tempat.id] ?: return
+            LayarDompet(
+                dompet = dompet,
+                saldo = saldo.find { it.id == dompet.id }?.saldo ?: 0,
+                transaksi = transaksi,
+                batas = jumlah,
+                nama = nama,
+                onKembali = utama::kembali,
+                onUbah = { utama.ubahDompet(dompet.id) },
+                onPindah = { catat.mulaiBaru(asal = dompet.id) },
+                onCocokkan = { utama.cocokkan(dompet.id) },
+                onLihat = utama::lihat,
+                onMuatLagi = { jumlah += SEKALI_MUAT },
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LembarBawah(lembar: Lembar, nama: Nama, utama: UtamaViewModel, catat: CatatViewModel) {
+private fun LembarBawah(
+    lembar: Lembar,
+    nama: Nama,
+    aplikasi: BudgetkuApp,
+    pemilih: Pemilih,
+    utama: UtamaViewModel,
+    catat: CatatViewModel,
+) {
     val tombol by utama.tombol.keadaan.collectAsStateWithLifecycle()
     val isi by catat.isi.collectAsStateWithLifecycle()
     val judul = when (lembar) {
         is Lembar.Lihat -> nama.judul(lembar.transaksi)
-        Lembar.Rincian -> "Rincian"
+        Lembar.Rincian -> "Catatan dan foto"
+        Lembar.BiayaAdmin -> "Biaya admin"
+        is Lembar.Cocokkan -> "Cocokkan ${lembar.dompet.nama}"
+        is Lembar.Bayar -> judulPengingat(lembar.jadwal.hutang)
         is Lembar.FormDompet -> if (lembar.dompet == null) "Tambah dompet" else "Ubah dompet"
         is Lembar.FormKategori -> if (lembar.kategori == null) "Tambah kategori" else "Ubah kategori"
     }
@@ -190,7 +343,7 @@ private fun LembarBawah(lembar: Lembar, nama: Nama, utama: UtamaViewModel, catat
         dragHandle = null,
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     judul,
                     style = MaterialTheme.typography.titleLarge,
@@ -200,53 +353,72 @@ private fun LembarBawah(lembar: Lembar, nama: Nama, utama: UtamaViewModel, catat
                 )
                 TombolIkon(Ikon.Silang, "Tutup", utama::tutupLembar)
             }
+            val berubah = utama.tombol::isianBerubah
             when (lembar) {
                 is Lembar.Lihat -> LembarLihat(
-                    lembar, nama, tombol,
+                    lembar, nama, tombol, aplikasi.nota::berkas,
                     onHapus = utama::hapusTransaksi,
                     onUbah = { catat.mulaiUbah(lembar.transaksi) },
+                    onHutang = {
+                        utama.tutupLembar()
+                        utama.buka(Tempat.RincianHutang(it))
+                    },
                 )
-                Lembar.Rincian -> isi?.let { LembarRincian(it, catat::ubahIsi, onSelesai = utama::tutupLembar) }
+                Lembar.Rincian -> isi?.let {
+                    fun buka(kamera: Boolean) {
+                        val terbuka = if (kamera) pemilih.potret(catat::tambahFoto) else pemilih.pilihFoto(catat::tambahFoto)
+                        if (!terbuka) catat.ubahIsi { lama -> lama.copy(pesanFoto = "Aplikasinya tidak ada di HP ini.") }
+                    }
+                    LembarRincian(
+                        it, aplikasi.nota::berkas, catat::ubahIsi,
+                        onPotret = { buka(kamera = true) },
+                        onGaleri = { buka(kamera = false) },
+                        onBuangFoto = catat::buangFoto,
+                        onSelesai = utama::tutupLembar,
+                    )
+                }
+                Lembar.BiayaAdmin -> isi?.let { LembarBiayaAdmin(it, catat::ubahIsi, onSelesai = utama::tutupLembar) }
+                is Lembar.Cocokkan -> LembarCocokkan(lembar.dompet, tombol, berubah, utama::simpanCocokkan)
+                is Lembar.Bayar -> LembarBayar(lembar, nama.dompet.values.toList(), tombol, berubah, utama::simpanBayar)
                 is Lembar.FormDompet -> LembarDompet(
-                    lembar, tombol,
-                    onBerubah = utama.tombol::isianBerubah,
-                    onSimpan = utama::simpanDompet,
-                    onArsipkan = utama::arsipkanDompet,
-                    onHapus = utama::hapusDompet,
+                    lembar, tombol, berubah, utama::simpanDompet, utama::arsipkanDompet, utama::hapusDompet,
                 )
-                is Lembar.FormKategori -> LembarKategori(
-                    lembar, tombol,
-                    onBerubah = utama.tombol::isianBerubah,
-                    onSimpan = utama::simpanKategori,
-                    onArsipkan = utama::arsipkanKategori,
-                )
+                is Lembar.FormKategori -> LembarKategori(lembar, tombol, berubah, utama::simpanKategori, utama::arsipkanKategori)
             }
         }
     }
 }
 
-/** Tab Hutang dan Laporan ditambahkan di sini bersama fiturnya. */
 @Composable
 private fun BarBawah(tempat: Tempat, onPilih: (Tempat) -> Unit, onCatat: () -> Unit) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        NavigationBarItem(
-            selected = tempat == Tempat.Beranda,
-            onClick = { onPilih(Tempat.Beranda) },
-            icon = { Icon(Ikon.Beranda, contentDescription = null) },
-            label = { Text("Beranda") },
-        )
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            FloatingActionButton(
-                onClick = onCatat,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) { Icon(Ikon.Tambah, contentDescription = "Catat transaksi") }
+        listOf(
+            Triple(Tempat.Beranda, Ikon.Beranda, "Beranda"),
+            Triple(Tempat.Transaksi, Ikon.Daftar, "Transaksi"),
+            null,
+            Triple(Tempat.Hutang, Ikon.Orang, "Hutang"),
+            Triple(Tempat.Laporan, Ikon.Grafik, "Laporan"),
+        ).forEach { tab ->
+            if (tab == null) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    FloatingActionButton(
+                        onClick = onCatat,
+                        shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+                    ) { Icon(Ikon.Tambah, contentDescription = "Catat transaksi") }
+                }
+            } else {
+                val (tujuan, ikon, teks) = tab
+                NavigationBarItem(
+                    selected = tempat == tujuan,
+                    onClick = { onPilih(tujuan) },
+                    icon = { Icon(ikon, contentDescription = null) },
+                    // Di huruf besar, teksnya boleh sedikit melewati kotaknya daripada terpotong.
+                    label = { Text(teks, softWrap = false, overflow = TextOverflow.Visible) },
+                )
+            }
         }
-        NavigationBarItem(
-            selected = tempat == Tempat.Transaksi,
-            onClick = { onPilih(Tempat.Transaksi) },
-            icon = { Icon(Ikon.Daftar, contentDescription = null) },
-            label = { Text("Transaksi") },
-        )
     }
 }

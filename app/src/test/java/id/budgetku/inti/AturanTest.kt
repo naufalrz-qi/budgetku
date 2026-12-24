@@ -28,6 +28,20 @@ class AturanTest {
     }
 
     @Test
+    fun `tuts kalkulator yang tidak masuk akal diabaikan`() {
+        fun ketik(vararg tuts: String) = tuts.fold("", Kalkulator::tekan)
+        assertEquals("", ketik("+", "000"))
+        assertEquals("5", ketik("0", "5"))
+        assertEquals("25000", ketik("2", "5", "000"))
+        assertEquals("5\u22122", ketik("5", "+", "×", "\u2212", "2"))
+        assertEquals("5+", ketik("5", "+", "000"))
+        assertEquals("999999999999", ketik(*Array(15) { "9" }))
+        assertEquals("25.000 + 12.500 × 2", Kalkulator.tampil("25000+12500×2"))
+        assertEquals(50_000, Kalkulator.hitung("25000+12500×2"))
+        assertEquals(5, Kalkulator.hitung("5+"))
+    }
+
+    @Test
     fun `periode dimulai di tanggal gajian`() {
         val januari = Periode(tgl("2027-01-25"), tgl("2027-02-24"))
         assertEquals(januari, Periode.yangMemuat(tgl("2027-01-25"), 25))
@@ -57,6 +71,7 @@ class AturanTest {
         val lewat = jatah("2026-12-05", 1_200_000, 95_000)
         assertEquals(-5_000, lewat.sisaHariIni)
         assertEquals(TingkatAlert.MERAH, tingkatAlert(95_000, lewat.jatahHariIni, 80))
+        assertEquals(89_736L, lewat.jatahBesok)
         assertEquals(89_736, jatah("2026-12-06", 1_295_000, 0).jatahHariIni)
     }
 

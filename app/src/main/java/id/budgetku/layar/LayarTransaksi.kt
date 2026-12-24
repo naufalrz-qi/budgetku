@@ -1,20 +1,17 @@
 package id.budgetku.layar
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,14 +22,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.budgetku.data.Hutang
 import id.budgetku.data.JenisTransaksi
 import id.budgetku.data.Transaksi
-import id.budgetku.inti.Rupiah
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -64,19 +63,8 @@ fun LayarTransaksi(
 
     Column(Modifier.fillMaxSize()) {
         BarJudul("Transaksi") { TextButton(onSampah) { Text("Baru dihapus") } }
-        OutlinedTextField(
-            value = cari,
-            onValueChange = { cari = it },
-            placeholder = { Text("Cari kategori, catatan, atau nominal", maxLines = 1) },
-            trailingIcon = if (cari.isEmpty()) null else ({ TombolIkon(Ikon.Silang, "Kosongkan pencarian") { cari = "" } }),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-        )
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        IsianCari("Cari kategori, catatan, atau nominal", cari, { cari = it }, Modifier.padding(horizontal = 20.dp))
+        BarisGeser(Modifier.padding(top = 8.dp)) {
             Saringan.entries.forEach { Pilihan(it.teks, dipilih = it == saringan) { saringan = it } }
         }
         if (daftar != null) {
@@ -117,30 +105,53 @@ fun LazyListScope.daftarTransaksi(
 fun SatuTransaksi(t: Transaksi, nama: Nama, keterangan: String, dilihatDari: Long? = null, onLihat: (Long) -> Unit) {
     val arah = arahUang(t, dilihatDari)
     val tanda = if (arah > 0) "+" else if (arah < 0) "\u2212" else ""
-    Baris(nama.judul(t), keterangan, { onLihat(t.id) }) {
-        TeksNominal(tanda + Rupiah.tulis(t.nominal), if (arah > 0) MaterialTheme.colorScheme.primary else Color.Unspecified)
+    Baris(nama.judul(t), keterangan, { onLihat(t.id) }, ikonTransaksi(t)) {
+        TeksNominal(tanda + uang(t.nominal), if (arah > 0) MaterialTheme.colorScheme.primary else Color.Unspecified)
     }
 }
 
-/** Transaksi yang dihapus dalam 30 hari terakhir. */
+private fun ikonTransaksi(t: Transaksi) = when (t.jenis) {
+    JenisTransaksi.MASUK -> Ikon.UangMasuk
+    JenisTransaksi.KELUAR -> Ikon.UangKeluar
+    JenisTransaksi.MUTASI -> Ikon.Pindah
+    JenisTransaksi.HUTANG_MASUK, JenisTransaksi.HUTANG_KELUAR -> Ikon.Orang
+    JenisTransaksi.PENYESUAIAN_TAMBAH, JenisTransaksi.PENYESUAIAN_KURANG -> Ikon.Timbang
+}
+
+/** Transaksi dan hutang yang dihapus dalam 30 hari terakhir. */
 @Composable
-fun LayarSampah(daftar: List<Transaksi>?, nama: Nama, onKembali: () -> Unit, onPulihkan: (Transaksi) -> Unit) {
+fun LayarSampah(
+    transaksi: List<Transaksi>?,
+    hutang: List<Hutang>?,
+    nama: Nama,
+    onKembali: () -> Unit,
+    onPulihkanTransaksi: (Long) -> Unit,
+    onPulihkanHutang: (Long) -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
         BarJudul("Baru dihapus", onKembali)
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
-            item { TeksRedup("Transaksi yang dihapus bisa dipulihkan selama 30 hari.") }
-            if (daftar?.isEmpty() == true) {
-                item { Text("Tidak ada yang baru dihapus.", Modifier.padding(top = 20.dp)) }
+            item { TeksRedup("Bisa dipulihkan selama 30 hari.") }
+            if (transaksi?.isEmpty() == true && hutang?.isEmpty() == true) {
+                item { TeksRedup("Tidak ada yang baru dihapus.", Modifier.padding(top = 24.dp)) }
             }
-            items(daftar.orEmpty(), key = { it.id }) { t ->
-                val dihapus = Instant.ofEpochMilli(t.dihapusUtc ?: 0).atZone(ZoneId.systemDefault()).toLocalDate()
-                Baris(
-                    nama.judul(t),
-                    "${Rupiah.tulis(t.nominal)} · ${kapan(LocalDate.parse(t.tanggalLokal))} · hilang dalam ${sisaHariPulihkan(dihapus)} hari",
-                ) { TextButton({ onPulihkan(t) }) { Text("Pulihkan") } }
+            items(hutang.orEmpty(), key = { "hutang ${it.id}" }) { h ->
+                Baris(judulHutang(h), "${uang(h.pokok)} · ${sisaWaktu(h.dihapusUtc)}") {
+                    TextButton({ onPulihkanHutang(h.id) }) { Text("Pulihkan") }
+                }
+            }
+            items(transaksi.orEmpty(), key = { it.id }) { t ->
+                Baris(nama.judul(t), "${uang(t.nominal)} · ${kapan(LocalDate.parse(t.tanggalLokal))} · ${sisaWaktu(t.dihapusUtc)}") {
+                    TextButton({ onPulihkanTransaksi(t.id) }) { Text("Pulihkan") }
+                }
             }
         }
     }
+}
+
+private fun sisaWaktu(dihapusUtc: Long?): String {
+    val dihapus = Instant.ofEpochMilli(dihapusUtc ?: 0).atZone(ZoneId.systemDefault()).toLocalDate()
+    return "hilang dalam ${sisaHariPulihkan(dihapus)} hari"
 }
 
 @Composable
@@ -148,33 +159,47 @@ fun LembarLihat(
     lembar: Lembar.Lihat,
     nama: Nama,
     tombol: KeadaanTombol,
+    berkas: (nama: String) -> File,
     onHapus: () -> Unit,
     onUbah: () -> Unit,
+    onHutang: (Long) -> Unit,
 ) {
     val t = lembar.transaksi
-    Text(Rupiah.tulis(t.nominal), style = MaterialTheme.typography.displaySmall, maxLines = 1)
-    Baris("Tanggal") { Text(kapan(LocalDate.parse(t.tanggalLokal))) }
-    if (t.jenis != JenisTransaksi.MUTASI) Baris("Dompet") { Text(nama.namaDompet(t.dompetId)) }
-    if (lembar.biayaAdmin > 0) Baris("Biaya admin") { Text(Rupiah.tulis(lembar.biayaAdmin)) }
-    if (t.catatan.isNotEmpty()) Baris("Catatan", t.catatan)
-    if (t.takTerduga) Baris("Tak terduga")
+    Text(uang(t.nominal), style = MaterialTheme.typography.displaySmall, maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
+    Rincian("Tanggal", kapan(LocalDate.parse(t.tanggalLokal)))
+    if (t.jenis != JenisTransaksi.MUTASI) Rincian("Dompet", nama.namaDompet(t.dompetId))
+    if (lembar.biayaAdmin > 0) Rincian("Biaya admin", uang(lembar.biayaAdmin))
+    if (t.catatan.isNotEmpty()) Rincian("Catatan", t.catatan)
+    if (t.takTerduga) Rincian("Tak terduga", "Ya")
+    DeretFoto(lembar.foto, berkas)
 
     val ikutYangLain = when {
         t.indukId != null -> "Ikut dengan pindah uangnya. Ubah atau hapus dari sana."
         nama.uangAwalHutang(t) -> "Uang awal ikut dengan hutangnya. Ubah atau hapus dari sana."
         else -> null
     }
-    if (ikutYangLain != null) {
-        TeksRedup(ikutYangLain, Modifier.padding(top = 16.dp))
-        return
-    }
+    if (ikutYangLain != null) TeksRedup(ikutYangLain, Modifier.padding(top = 16.dp))
     PesanGalat(tombol.pesan, Modifier.padding(top = 12.dp))
     Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val aktif = !tombol.terkunci
-        TombolKedua("Hapus", Modifier.weight(1f), aktif, bahaya = true, onKlik = onHapus)
-        // Mengubah pindah uang menyusul bersama layar mutasi.
-        if (t.jenis == JenisTransaksi.MASUK || t.jenis == JenisTransaksi.KELUAR) {
-            TombolUtama("Ubah", Modifier.weight(1f), aktif, onUbah)
+        if (ikutYangLain == null) TombolKedua("Hapus", Modifier.weight(1f), aktif, bahaya = true, onKlik = onHapus)
+        when {
+            t.hutangId != null -> TombolKedua("Lihat hutang", Modifier.weight(1f), aktif) { onHutang(t.hutangId) }
+            t.indukId == null && t.jenis in BISA_DIUBAH -> TombolUtama("Ubah", Modifier.weight(1f), aktif, onUbah)
         }
+    }
+}
+
+private val BISA_DIUBAH = setOf(JenisTransaksi.MASUK, JenisTransaksi.KELUAR, JenisTransaksi.MUTASI)
+
+@Composable
+fun Rincian(nama: String, isi: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TeksRedup(nama)
+        Text(isi, Modifier.weight(1f), textAlign = TextAlign.End)
     }
 }

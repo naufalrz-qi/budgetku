@@ -1,12 +1,16 @@
 package id.budgetku.layar
 
+import id.budgetku.data.AlertBudget
 import id.budgetku.data.ArahHutang
 import id.budgetku.data.Dompet
 import id.budgetku.data.Hutang
 import id.budgetku.data.JenisDompet
 import id.budgetku.data.JenisTransaksi
 import id.budgetku.data.Kategori
+import id.budgetku.data.LogAktivitas
+import id.budgetku.data.TingkatAlert
 import id.budgetku.data.Transaksi
+import id.budgetku.inti.Rupiah
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -70,9 +74,12 @@ val JenisDompet.teks: String
         JenisDompet.DIGITAL -> "Dompet digital"
     }
 
-private val INDONESIA = Locale.forLanguageTag("id-ID")
+val INDONESIA: Locale = Locale.forLanguageTag("id-ID")
 private val HARI_TANGGAL = DateTimeFormatter.ofPattern("EEEE, d MMM", INDONESIA)
 private val HARI_TANGGAL_TAHUN = DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", INDONESIA)
+private val TANGGAL = DateTimeFormatter.ofPattern("d MMM", INDONESIA)
+private val TANGGAL_TAHUN = DateTimeFormatter.ofPattern("d MMM yyyy", INDONESIA)
+private val BULAN_TAHUN = DateTimeFormatter.ofPattern("MMMM yyyy", INDONESIA)
 
 /** "Hari ini", "Kemarin", atau "Sabtu, 5 Des". Tahunnya ditulis kalau berbeda dengan tahun ini. */
 fun kapan(tanggal: LocalDate, hariIni: LocalDate = LocalDate.now()): String = when {
@@ -85,3 +92,41 @@ fun kapan(tanggal: LocalDate, hariIni: LocalDate = LocalDate.now()): String = wh
 /** Sisa hari sebelum transaksi yang dihapus dibuang permanen. Aturan 30 harinya ada di BukuKas.bersihkanSampah. */
 fun sisaHariPulihkan(dihapus: LocalDate, hariIni: LocalDate = LocalDate.now()): Long =
     (30 - ChronoUnit.DAYS.between(dihapus, hariIni)).coerceAtLeast(1)
+
+/** "5 Des". Tahunnya ditulis kalau berbeda dengan tahun ini. */
+fun tanggalPendek(tanggal: LocalDate, hariIni: LocalDate = LocalDate.now()): String =
+    (if (tanggal.year == hariIni.year) TANGGAL else TANGGAL_TAHUN).format(tanggal)
+
+fun namaBulan(tanggal: LocalDate): String = BULAN_TAHUN.format(tanggal)
+
+fun tempo(tanggal: LocalDate, hariIni: LocalDate = LocalDate.now()): String =
+    when (val hari = ChronoUnit.DAYS.between(hariIni, tanggal)) {
+        0L -> "jatuh tempo hari ini"
+        1L -> "jatuh tempo besok"
+        else -> if (hari > 0) "$hari hari lagi" else "telat ${-hari} hari"
+    }
+
+fun judulHutang(hutang: Hutang): String =
+    if (hutang.arah == ArahHutang.HUTANG) "Hutang ke ${hutang.pihak}" else "Dipinjam ${hutang.pihak}"
+
+fun judulPengingat(hutang: Hutang): String =
+    if (hutang.arah == ArahHutang.HUTANG) "Bayar ke ${hutang.pihak}" else "Tagih ${hutang.pihak}"
+
+/** Contoh: "Jatah hari ini sudah 83% terpakai" atau "Jatah hari ini lewat Rp5.000". */
+val AlertBudget.kalimat: String
+    get() = if (tingkat == TingkatAlert.MERAH) "$nama lewat ${Rupiah.tulis(terpakai - batas)}"
+    else "$nama sudah ${terpakai * 100 / batas}% terpakai"
+
+/** Dipakai saat sensor aktif, untuk kalimat yang nominalnya sudah terlanjur ditulis. */
+fun tutupNominal(teks: String): String = teks.replace(NOMINAL, NOMINAL_TERTUTUP)
+
+const val NOMINAL_TERTUTUP = "Rp••••••"
+private val NOMINAL = Regex("""\u2212?Rp\d+(\.\d+)*""")
+
+fun judulLog(log: LogAktivitas): String = when (log.aksi) {
+    "BUAT_PIN" -> "PIN dibuat"
+    "GANTI_PIN" -> "PIN diganti"
+    "Backup" -> "Backup dibuat"
+    "Restore" -> "Data dipulihkan dari backup"
+    else -> listOfNotNull(log.aksi, log.tabel).joinToString(" ")
+}

@@ -21,7 +21,32 @@ fun wajibLebihDariNol(nominal: Long) = tolakJika(nominal <= 0) { "Nominal harus 
 
 object Kalkulator {
     private const val MAKSIMAL = 999_999_999_999
+    private const val PANJANG_ANGKA = 12
+    private const val PANJANG_TEKS = 60
+    private val OPERATOR = charArrayOf('+', '\u2212', '×', '÷')
     private val bagian = Regex("""\d+|[+\u2212×÷]""")
+
+    /**
+     * Menambahkan satu [tuts] ke [teks]: angka, "000", atau operator. Ketikan yang tidak masuk akal diabaikan,
+     * dan operator baru menggantikan operator yang terakhir diketik.
+     */
+    fun tekan(teks: String, tuts: String): String {
+        val angkaAkhir = teks.takeLastWhile(Char::isDigit)
+        return when {
+            tuts[0] in OPERATOR -> if (teks.isEmpty()) teks else teks.trimEnd(*OPERATOR) + tuts
+            tuts == "000" && angkaAkhir.all { it == '0' } -> teks
+            angkaAkhir.length + tuts.length > PANJANG_ANGKA || teks.length + tuts.length > PANJANG_TEKS -> teks
+            angkaAkhir == "0" -> teks.dropLast(1) + tuts
+            else -> teks + tuts
+        }
+    }
+
+    fun adaOperator(teks: String): Boolean = teks.any { it in OPERATOR }
+
+    /** "25000+12500×2" menjadi "25.000 + 12.500 × 2". */
+    fun tampil(teks: String): String = bagian.findAll(teks).joinToString(" ") {
+        if (it.value[0].isDigit()) Rupiah.tulis(it.value.toLong()).removePrefix("Rp") else it.value
+    }
 
     /** "25.000 + 12.500 × 2" menjadi 50000. Kali dan bagi lebih dulu, operator di ujung diabaikan. */
     fun hitung(teks: String): Long {
@@ -79,6 +104,8 @@ data class Jatah(
     val terpakaiHariIni: Long,
     /** Lebih dari 0 berarti budget harian sebulan sudah habis, sebesar ini kelebihannya. */
     val kelebihan: Long,
+    /** Jatah besok kalau hari ini tidak belanja lagi. null di hari terakhir periode. */
+    val jatahBesok: Long?,
 ) {
     val sisaHariIni get() = jatahHariIni - terpakaiHariIni
 
@@ -93,12 +120,18 @@ data class Jatah(
         ): Jatah {
             val budgetHarian = periode.porsi(budgetTotal - budgetTetap, sejak)
             val sisa = budgetHarian - terpakaiSebelumnya
+            val sisaHari = periode.sisaHari(hari)
             return Jatah(
                 periode = periode,
                 budgetHarian = budgetHarian,
-                jatahHariIni = if (jatahTetap > 0) jatahTetap else maxOf(0, sisa) / periode.sisaHari(hari),
+                jatahHariIni = if (jatahTetap > 0) jatahTetap else maxOf(0, sisa) / sisaHari,
                 terpakaiHariIni = terpakaiHariIni,
                 kelebihan = maxOf(0, terpakaiHariIni - sisa),
+                jatahBesok = when {
+                    sisaHari <= 1 -> null
+                    jatahTetap > 0 -> jatahTetap
+                    else -> maxOf(0, sisa - terpakaiHariIni) / (sisaHari - 1)
+                },
             )
         }
     }

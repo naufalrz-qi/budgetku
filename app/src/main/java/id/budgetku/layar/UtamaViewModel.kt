@@ -6,12 +6,20 @@ import id.budgetku.data.ArahKategori
 import id.budgetku.data.BudgetkuDatabase
 import id.budgetku.data.BukuKas
 import id.budgetku.data.Dompet
+import id.budgetku.data.Hutang
+import id.budgetku.data.HutangRingkas
+import id.budgetku.data.JadwalBerikut
 import id.budgetku.data.JenisDompet
 import id.budgetku.data.JenisTransaksi
 import id.budgetku.data.Kategori
+import id.budgetku.data.KunciAtur
+import id.budgetku.data.Ringkasan
 import id.budgetku.data.SaldoDompet
+import id.budgetku.data.SetelanBudget
 import id.budgetku.data.SifatKategori
 import id.budgetku.data.Transaksi
+import id.budgetku.inti.InputDitolak
+import id.budgetku.inti.Rupiah
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,30 +27,49 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** Satu halaman penuh. Beranda dan Transaksi punya tombol di bar bawah, sisanya dibuka di atasnya. */
+/** Satu halaman penuh. Yang punya tombol di bar bawah ada di [TAB], sisanya dibuka di atasnya. */
 sealed interface Tempat {
     data object Mulai : Tempat
     data object Beranda : Tempat
     data object Transaksi : Tempat
+    data object Hutang : Tempat
+    data object Laporan : Tempat
     data object Catat : Tempat
     data object Sampah : Tempat
     data object Pengaturan : Tempat
     data object Kategori : Tempat
+    data object Budget : Tempat
+    data object Backup : Tempat
+    data object Aktivitas : Tempat
+    data object GantiPin : Tempat
+    data object FormHutang : Tempat
     data class Dompet(val id: Long) : Tempat
+    data class RincianHutang(val id: Long) : Tempat
 }
+
+val TAB = listOf(Tempat.Beranda, Tempat.Transaksi, Tempat.Hutang, Tempat.Laporan)
 
 /** Lembar yang naik dari bawah, di atas halaman. */
 sealed interface Lembar {
-    data class Lihat(val transaksi: Transaksi, val biayaAdmin: Long) : Lembar
+    data class Lihat(val transaksi: Transaksi, val biayaAdmin: Long, val foto: List<String>) : Lembar
 
-    /** Tanggal dan catatan untuk transaksi yang sedang dicatat. */
+    /** Catatan, tanda tak terduga, dan foto untuk transaksi yang sedang dicatat. */
     data object Rincian : Lembar
+
+    /** Biaya admin yang tidak ada di pilihan. */
+    data object BiayaAdmin : Lembar
+
+    data class Cocokkan(val dompet: SaldoDompet) : Lembar
+
+    /** @param dompetId dompet yang langsung terpilih. */
+    data class Bayar(val jadwal: JadwalBerikut, val sisaHutang: Long, val dompetId: Long) : Lembar
 
     /** [dompet] null berarti dompet baru, dengan [nama] dan [jenis] sebagai isian awal. */
     data class FormDompet(
@@ -55,6 +82,9 @@ sealed interface Lembar {
     /** [kategori] null berarti kategori baru. */
     data class FormKategori(val kategori: Kategori?, val arah: ArahKategori) : Lembar
 }
+
+/** Satu baris di daftar hutang. [berikut] null berarti sudah lunas. */
+data class BarisHutang(val ringkas: HutangRingkas, val berikut: JadwalBerikut?)
 
 /** Pesan singkat di bagian bawah layar, boleh dengan satu tombol. */
 class Kabar(val teks: String, val tombol: String? = null, val aksi: () -> Unit = {})
@@ -108,6 +138,12 @@ class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas
         _lembar.value = null
     }
 
+    /** Setelah restore, halaman yang tadinya terbuka bisa menunjuk ke data yang sudah tidak ada. */
+    fun mulaiLagi() {
+        _tumpukan.value = listOf(Tempat.Beranda)
+        _lembar.value = null
+    }
+
     fun bukaLembar(lembar: Lembar) {
         tombol.siapkan()
         _lembar.value = lembar
@@ -142,6 +178,36 @@ class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas
 
     fun sampah(): Flow<List<Transaksi>> = db.transaksiDao().pantauDihapus()
 
+    fun hutangDihapus(): Flow<List<Hutang>> = db.hutangDao().pantauDihapus()
+
+    val sensor: StateFlow<Boolean?> = db.pengaturanDao().pantau(KunciAtur.SENSOR).map { it == "1" }.simpanTerakhir()
+
+    /** Dihitung ulang setiap kali salah satu tabelnya berubah, dan setiap kali aplikasi ditampilkan lagi. */
+    val ringkasan: StateFlow<Ringkasan?> =
+        db.invalidationTracker.createFlow("transaksi", "kategori", "budget", "hutang", "jadwal_hutang", "pengaturan")
+            .conflate().map { buku.ringkasan() }.simpanTerakhir()
+
+    val setelanBudget: Flow<SetelanBudget?> =
+        db.invalidationTracker.createFlow("budget", "pengaturan").map { buku.setelanBudget() }
+
+    val hutang: StateFlow<List<BarisHutang>?> = db.hutangDao().pantau().map { daftar ->
+        val berikut = buku.jadwalBerikut().associateBy { it.hutang.id }
+        daftar.map { BarisHutang(it, berikut[it.hutang.id]) }
+    }.simpanTerakhir()
+
+    fun jadwalHutang(id: Long) = db.hutangDao().pantauJadwal(id)
+
+    fun riwayatHutang(id: Long) = db.transaksiDao().pantauMilikHutang(id)
+
+    fun aktivitas() = db.logDao().pantau()
+
+    /** Dompet yang terakhir dipakai belanja, supaya mencatat cukup beberapa ketukan. null berarti belum ada dompet. */
+    suspend fun dompetTerakhir(): Long? {
+        val aktif = db.dompetDao().pantauSemua().first().filter { !it.diarsipkan }.map { it.id }
+        val terakhir = db.transaksiDao().pantau(jenis = listOf(JenisTransaksi.KELUAR), batas = 1).first().firstOrNull()
+        return terakhir?.transaksi?.dompetId?.takeIf { it in aktif } ?: aktif.firstOrNull()
+    }
+
     private fun <T> Flow<T>.simpanTerakhir() = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // ---------- Transaksi ----------
@@ -149,7 +215,9 @@ class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas
     fun lihat(id: Long) {
         viewModelScope.launch {
             val transaksi = db.transaksiDao().ambil(id) ?: return@launch
-            bukaLembar(Lembar.Lihat(transaksi, db.transaksiDao().biayaAdmin(id)?.nominal ?: 0))
+            bukaLembar(
+                Lembar.Lihat(transaksi, db.transaksiDao().biayaAdmin(id)?.nominal ?: 0, db.notaDao().milik(id).map { it.namaFile })
+            )
         }
     }
 
@@ -158,19 +226,22 @@ class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas
         simpanLembar {
             buku.hapus(t.id)
             val teks = if (biayaAdmin > 0) "Dihapus bersama biaya adminnya." else "Transaksi dihapus."
-            Kabar(denganPeringatan(teks, t.dompetId, t.dompetTujuanId), "Urungkan") { pulihkan(t) }
+            Kabar(denganPeringatan(teks, t.dompetId, t.dompetTujuanId), "Urungkan") { pulihkan(t.id) }
         }
     }
 
-    fun pulihkan(t: Transaksi) = langsung {
-        buku.pulihkan(t.id)
-        Kabar(denganPeringatan("Transaksi dipulihkan.", t.dompetId, t.dompetTujuanId))
+    fun pulihkan(id: Long) = langsung {
+        val t = db.transaksiDao().ambil(id)
+        buku.pulihkan(id)
+        Kabar(denganPeringatan("Transaksi dipulihkan.", t?.dompetId, t?.dompetTujuanId))
     }
 
-    /** Aturan PRD: saldo minus diizinkan, tetapi diberi peringatan. */
+    /** Aturan PRD: saldo minus diizinkan dengan peringatan, dan alert budget muncul satu kali per tingkat. */
     suspend fun denganPeringatan(teks: String, vararg dompetId: Long?): String {
-        val minus = dompetId.filterNotNull().mapNotNull { db.dompetDao().saldo(it) }.find { it.saldo < 0 } ?: return teks
-        return "$teks Saldo ${minus.nama} jadi minus, mungkin ada pemasukan yang belum dicatat."
+        val alert = buku.alertBaru().sortedByDescending { it.tingkat }.take(2).map { "${it.kalimat}." }
+        val minus = dompetId.filterNotNull().mapNotNull { db.dompetDao().saldo(it) }.find { it.saldo < 0 }
+            ?.let { "Saldo ${it.nama} jadi minus, mungkin ada pemasukan yang belum dicatat." }
+        return (listOf(teks) + alert + listOfNotNull(minus)).joinToString(" ")
     }
 
     // ---------- Dompet ----------
@@ -222,6 +293,55 @@ class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas
             tutup(Tempat.Dompet(d.id))
             Kabar("Dompet dihapus.")
         }
+    }
+
+    fun cocokkan(dompetId: Long) {
+        saldo.value?.find { it.id == dompetId }?.let { bukaLembar(Lembar.Cocokkan(it)) }
+    }
+
+    /** @param saldoAsli null berarti belum diisi, yang berbeda dari Rp0. */
+    fun simpanCocokkan(saldoAsli: Long?) {
+        val dompet = (_lembar.value as? Lembar.Cocokkan ?: return).dompet
+        simpanLembar {
+            val selisih = buku.cocokkanSaldo(dompet.id, saldoAsli ?: throw InputDitolak("Isi saldo aslinya dulu."))
+            Kabar(if (selisih == 0L) "Saldo sudah cocok." else "Penyesuaian ${Rupiah.tulis(selisih)} dicatat.")
+        }
+    }
+
+    // ---------- Hutang ----------
+
+    fun bayar(id: Long) {
+        viewModelScope.launch {
+            val jadwal = buku.jadwalBerikut().find { it.hutang.id == id } ?: return@launch
+            val sisa = db.hutangDao().ambil(id)?.sisa ?: return@launch
+            bukaLembar(Lembar.Bayar(jadwal, sisa, dompetTerakhir() ?: return@launch kabari(Kabar("Tambah dompet dulu."))))
+        }
+    }
+
+    fun simpanBayar(nominal: Long, dompetId: Long, bungaDanDenda: Long) {
+        val hutang = (_lembar.value as? Lembar.Bayar ?: return).jadwal.hutang
+        simpanLembar {
+            buku.bayarHutang(hutang.id, nominal, dompetId, bungaDanDenda)
+            val sisa = db.hutangDao().ambil(hutang.id)?.sisa ?: 0
+            Kabar(denganPeringatan(if (sisa == 0L) "Lunas." else "Tersimpan. Sisanya ${Rupiah.tulis(sisa)}.", dompetId))
+        }
+    }
+
+    fun hapusHutang(id: Long) = langsung {
+        buku.hapusHutang(id)
+        tutup(Tempat.RincianHutang(id))
+        Kabar("Hutang dihapus.", "Urungkan") { pulihkanHutang(id) }
+    }
+
+    fun pulihkanHutang(id: Long) = langsung {
+        buku.pulihkanHutang(id)
+        Kabar("Hutang dipulihkan.")
+    }
+
+    // ---------- Pengaturan ----------
+
+    fun aturSensor(nyala: Boolean) {
+        viewModelScope.launch { buku.aturSensor(nyala) }
     }
 
     // ---------- Kategori ----------

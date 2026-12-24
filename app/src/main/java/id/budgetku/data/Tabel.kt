@@ -174,6 +174,12 @@ object KunciAtur {
     /** Tanggal lokal saat aplikasi pertama kali dibuka. Dipakai untuk memotong budget periode pertama. */
     const val MULAI_PAKAI = "mulai_pakai"
 
+    /** Tanggal lokal backup terakhir yang berhasil. */
+    const val BACKUP_TERAKHIR = "backup_terakhir"
+
+    /** "1" berarti semua nominal disembunyikan. */
+    const val SENSOR = "sensor"
+
     // Id kategori yang diisi otomatis. Disimpan sebagai id, karena namanya boleh diganti pengguna.
     const val KATEGORI_BIAYA_ADMIN = "kategori_biaya_admin"
     const val KATEGORI_BUNGA_DENDA = "kategori_bunga_denda"

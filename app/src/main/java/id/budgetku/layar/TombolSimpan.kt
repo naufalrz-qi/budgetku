@@ -32,6 +32,11 @@ class TombolSimpan(private val lingkup: CoroutineScope) {
         if (!_keadaan.value.terkunci) siapkan()
     }
 
+    /** Untuk isian yang sudah ketahuan salah sebelum ada yang disimpan. */
+    fun tolak(pesan: String) {
+        if (!_keadaan.value.terkunci) _keadaan.value = KeadaanTombol(pesan = pesan)
+    }
+
     fun <T> tekan(simpan: suspend () -> T, berhasil: (T) -> Unit) {
         if (_keadaan.value.terkunci) return
         _keadaan.value = KeadaanTombol(terkunci = true)

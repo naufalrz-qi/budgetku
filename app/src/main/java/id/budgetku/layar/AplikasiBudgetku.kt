@@ -17,23 +17,31 @@ fun AplikasiBudgetku(
     mintaSidikJari: (berhasil: () -> Unit) -> Unit,
 ) {
     val terbuka by aplikasi.sesi.terbuka.collectAsStateWithLifecycle()
+    val pemilih = ingatPemilih()
 
     if (terbuka) {
-        LayarUtama(db = aplikasi.db, buku = aplikasi.buku, onKunci = aplikasi.sesi::kunci)
+        LayarUtama(aplikasi, pemilih)
     } else {
         val kunci = viewModel { KunciViewModel(aplikasi.kunci, aplikasi.sesi, aplikasi::catat) }
-        val keadaan by kunci.keadaan.collectAsStateWithLifecycle()
-        LayarKunci(
-            keadaan = keadaan,
-            bisaSidikJari = bisaSidikJari,
-            onKetik = kunci::ketik,
-            onHapus = kunci::hapus,
-            onSidikJari = { mintaSidikJari(kunci::sidikJariBerhasil) },
-            onLupaPin = kunci::lupaPin,
-            onUbahKode = kunci::ubahKode,
-            onKirimKode = kunci::kirimKode,
-            onKodeTersimpan = kunci::kodeTersimpan,
-            onKembali = kunci::mulaiDariAwal,
-        )
+        LayarKunci(kunci, bisaSidikJari, onSidikJari = { mintaSidikJari(kunci::sidikJariBerhasil) })
     }
+}
+
+/** Sambungan LayarKunci ke ViewModel-nya. Dipakai juga untuk ganti PIN. */
+@Composable
+fun LayarKunci(kunci: KunciViewModel, bisaSidikJari: Boolean, onSidikJari: () -> Unit, onTutup: (() -> Unit)? = null) {
+    val keadaan by kunci.keadaan.collectAsStateWithLifecycle()
+    LayarKunci(
+        keadaan = keadaan,
+        bisaSidikJari = bisaSidikJari,
+        onKetik = kunci::ketik,
+        onHapus = kunci::hapus,
+        onSidikJari = onSidikJari,
+        onLupaPin = kunci::lupaPin,
+        onUbahKode = kunci::ubahKode,
+        onKirimKode = kunci::kirimKode,
+        onKodeTersimpan = kunci::kodeTersimpan,
+        onKembali = kunci::mulaiDariAwal,
+        onTutup = onTutup,
+    )
 }

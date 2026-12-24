@@ -23,8 +23,8 @@ android {
         applicationId = "id.budgetku"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.3.0"
+        versionCode = 2
+        versionName = "0.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -89,6 +89,9 @@ dependencies {
     implementation(libs.androidx.biometric)
     // Biometric 1.1.0 membawa Fragment versi lama; dinaikkan agar cocok dengan Activity terbaru.
     implementation(libs.androidx.fragment)
+
+    // Pengingat hutang tetap jalan setelah HP dinyalakan ulang.
+    implementation(libs.androidx.work.runtime)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.junit)

@@ -5,6 +5,7 @@ import androidx.room3.Dao
 import androidx.room3.Delete
 import androidx.room3.Embedded
 import androidx.room3.Insert
+import androidx.room3.MapColumn
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Update
@@ -145,6 +146,10 @@ interface TransaksiDao {
     @Query("SELECT * FROM transaksi WHERE hutang_id = :hutangId AND dihapus_utc IS NULL")
     suspend fun milikHutang(hutangId: Long): List<Transaksi>
 
+    /** Uang awal dan semua pembayaran satu hutang, terbaru di atas. */
+    @Query("SELECT * FROM transaksi WHERE hutang_id = :hutangId AND dihapus_utc IS NULL ORDER BY tanggal_lokal DESC, id DESC")
+    fun pantauMilikHutang(hutangId: Long): Flow<List<Transaksi>>
+
     @Delete
     suspend fun buang(transaksi: Transaksi)
 
@@ -220,6 +225,15 @@ interface TransaksiDao {
         """
     )
     suspend fun totalPerJenis(awal: String, akhir: String, dompetId: Long? = null): List<TotalJenis>
+
+    /** Biaya admin dan bunga yang dicatat otomatis tidak dihitung, karena bukan pengguna yang memilihnya. */
+    @Query(
+        """
+        SELECT kategori_id, COUNT(*) AS kali FROM transaksi
+        WHERE kategori_id IS NOT NULL AND induk_id IS NULL AND dihapus_utc IS NULL GROUP BY kategori_id
+        """
+    )
+    suspend fun seringDipakai(): Map<@MapColumn("kategori_id") Long, @MapColumn("kali") Int>
 
     @Query(
         """
@@ -335,6 +349,25 @@ interface HutangDao {
 
     @Query("SELECT * FROM jadwal_hutang WHERE hutang_id = :hutangId ORDER BY urutan")
     suspend fun jadwal(hutangId: Long): List<JadwalHutang>
+
+    @Query("SELECT * FROM jadwal_hutang WHERE hutang_id = :hutangId ORDER BY urutan")
+    fun pantauJadwal(hutangId: Long): Flow<List<JadwalHutang>>
+}
+
+@Dao
+interface NotaDao {
+    @Insert
+    suspend fun tambah(nota: List<Nota>)
+
+    @Delete
+    suspend fun hapus(nota: List<Nota>)
+
+    @Query("SELECT * FROM nota WHERE transaksi_id = :transaksiId ORDER BY id")
+    suspend fun milik(transaksiId: Long): List<Nota>
+
+    /** Termasuk milik transaksi yang dihapus, karena masih bisa dipulihkan. */
+    @Query("SELECT nama_file FROM nota")
+    suspend fun semuaNama(): List<String>
 }
 
 @Dao
@@ -354,4 +387,7 @@ interface PengaturanDao {
 
     @Query("SELECT nilai FROM pengaturan WHERE kunci = :kunci")
     suspend fun ambil(kunci: String): String?
+
+    @Query("SELECT nilai FROM pengaturan WHERE kunci = :kunci")
+    fun pantau(kunci: String): Flow<String?>
 }
