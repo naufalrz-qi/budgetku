@@ -11,7 +11,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class BerkasTerkunciTest {
-    private val rusak = "File backup rusak atau bukan dari Budgetku. Data di HP tidak diubah."
+    private val rusak = "File backup rusak atau bukan dari Arunika Budget. Data di HP tidak diubah."
 
     private fun kunci(isi: ByteArray, versi: Int = 2) = ByteArrayOutputStream().also { keluar ->
         BerkasTerkunci.tulis(keluar, "rahasia123", versi).use { it.write(isi) }

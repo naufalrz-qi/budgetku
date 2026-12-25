@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="18 18 72 72">
+  <title>Arunika Budget</title>
+  <rect x="18" y="18" width="72" height="72" rx="17" fill="#0B5D4E"/>
+  <path fill="#FF8A3D" d="M42.88,72.1A20.5,20.5 0 0 1 52.5,33.5A9.65,9.65 0 0 1 52.5,52.8A12.05,12.05 0 0 0 42.88,72.1Z"/>
+  <path fill="#FFC247" d="M62.12,35.9A20.5,20.5 0 0 1 52.5,74.5A9.65,9.65 0 0 1 52.5,55.2A12.05,12.05 0 0 0 62.12,35.9Z"/>
+  <path fill="#FFC247" d="M68.5,38a4.5,4.5 0 0 1 9,0v32a4.5,4.5 0 0 1 -9,0z"/>
+</svg>

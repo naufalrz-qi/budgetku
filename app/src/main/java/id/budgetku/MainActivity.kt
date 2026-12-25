@@ -70,7 +70,7 @@ class MainActivity : FragmentActivity() {
             },
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Buka Budgetku")
+            .setTitle("Buka Arunika Budget")
             .setNegativeButtonText("Pakai PIN")
             .setAllowedAuthenticators(BIOMETRIC_STRONG)
             .build()

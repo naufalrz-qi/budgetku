@@ -4,14 +4,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Tiga batang yang makin pendek: jatah yang terpakai dari hari ke hari. -->
+    <!-- Uang masuk dan keluar yang saling mengejar, membentuk huruf a. -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,36h36a4,4 0 0 1 0,8h-36a4,4 0 0 1 0,-8z" />
+        android:fillColor="#FF8A3D"
+        android:pathData="M42.88,72.1A20.5,20.5 0 0 1 52.5,33.5A9.65,9.65 0 0 1 52.5,52.8A12.05,12.05 0 0 0 42.88,72.1Z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,50h24a4,4 0 0 1 0,8h-24a4,4 0 0 1 0,-8z" />
+        android:fillColor="#FFC247"
+        android:pathData="M62.12,35.9A20.5,20.5 0 0 1 52.5,74.5A9.65,9.65 0 0 1 52.5,55.2A12.05,12.05 0 0 0 62.12,35.9Z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,64h12a4,4 0 0 1 0,8h-12a4,4 0 0 1 0,-8z" />
+        android:fillColor="#FFC247"
+        android:pathData="M68.5,38a4.5,4.5 0 0 1 9,0v32a4.5,4.5 0 0 1 -9,0z" />
 </vector>

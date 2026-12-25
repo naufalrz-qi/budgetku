@@ -54,7 +54,7 @@ fun LayarKunci(
         onKirimKode = kunci::kirimKode,
         onSalinKode = { kunci.salinKode("Kode disalin.") { salinRahasia(context, KodePemulihan.tampil(keadaan.kodeBaru)) } },
         onSimpanKode = {
-            val terbuka = pemilih.buatFile("kode-pemulihan-budgetku.txt") { tujuan ->
+            val terbuka = pemilih.buatFile("kode-pemulihan-arunika-budget.txt") { tujuan ->
                 kunci.salinKode("Kode tersimpan di file.") {
                     checkNotNull(context.contentResolver.openOutputStream(tujuan)).use { it.write(teks.toByteArray()) }
                 }

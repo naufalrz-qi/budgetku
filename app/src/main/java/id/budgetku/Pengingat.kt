@@ -70,7 +70,7 @@ class Pengingat(context: Context, params: WorkerParameters) : CoroutineWorker(co
             val buka = Intent(context, MainActivity::class.java).putExtra(HUTANG, id)
             val isi = "${Rupiah.tulis(jadwal.sisa)}, ${tempo(jadwal.tempo, LocalDate.now())}."
             fun dasar(judul: String) = NotificationCompat.Builder(context, NAMA)
-                .setSmallIcon(R.drawable.ikon_depan)
+                .setSmallIcon(R.drawable.ikon_polos)
                 .setContentTitle(judul)
             penampil.notify(
                 id.toInt(),

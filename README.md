@@ -1,6 +1,10 @@
-# Budgetku
+<img src="logo.svg" alt="Logo Arunika Budget" width="96">
 
-Aplikasi pencatat uang pribadi untuk Android. Semua data tersimpan di HP, tanpa internet.
+# Arunika Budget
+
+Aplikasi pencatat uang pribadi untuk Android, oleh Arunika Solutions. Semua data tersimpan di HP, tanpa internet.
+
+Dulu bernama Budgetku. Nama itu masih dipakai di dalam kode dan di akhiran file backup, supaya data dan backup lama tetap terbaca.
 
 Status: **semua fitur versi 1.1 sudah ada**, tinggal diuji di HP.
 

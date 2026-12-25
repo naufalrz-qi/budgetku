@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="54"
+    android:viewportHeight="54">
+    <!-- Gambar yang sama dengan ikon_depan, tanpa ruang kosong di pinggirnya. Dipakai notifikasi dan ikon bertema. -->
+    <group
+        android:translateX="-27"
+        android:translateY="-27">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M42.88,72.1A20.5,20.5 0 0 1 52.5,33.5A9.65,9.65 0 0 1 52.5,52.8A12.05,12.05 0 0 0 42.88,72.1Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M62.12,35.9A20.5,20.5 0 0 1 52.5,74.5A9.65,9.65 0 0 1 52.5,55.2A12.05,12.05 0 0 0 62.12,35.9Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M68.5,38a4.5,4.5 0 0 1 9,0v32a4.5,4.5 0 0 1 -9,0z" />
+    </group>
+</vector>

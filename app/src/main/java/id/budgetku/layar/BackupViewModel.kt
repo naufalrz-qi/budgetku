@@ -57,7 +57,7 @@ class BackupViewModel(
         val pesan = when {
             kini.password.length < BerkasTerkunci.PANJANG_PASSWORD -> "Password minimal ${BerkasTerkunci.PANJANG_PASSWORD} karakter."
             kini.password != kini.ulangi -> "Kedua password tidak sama."
-            buatFile("budgetku-${LocalDate.now()}.budgetku", ::buat) -> return
+            buatFile("arunika-budget-${LocalDate.now()}.budgetku", ::buat) -> return
             else -> "HP ini tidak punya aplikasi pemilih file."
         }
         tombol.tolak(pesan)

@@ -35,7 +35,7 @@ object BerkasTerkunci {
     private const val PANJANG_SEGEL = 16
     private const val POTONGAN = 256 * 1024
 
-    private const val RUSAK = "File backup rusak atau bukan dari Budgetku. Data di HP tidak diubah."
+    private const val RUSAK = "File backup rusak atau bukan dari Arunika Budget. Data di HP tidak diubah."
 
     /** Yang ditulis ke hasilnya langsung dikunci. Wajib ditutup, karena potongan terakhir ditulis saat itu. */
     fun tulis(keluar: OutputStream, password: String, versiData: Int): OutputStream {

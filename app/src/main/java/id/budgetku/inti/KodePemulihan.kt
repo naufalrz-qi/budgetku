@@ -19,7 +19,7 @@ object KodePemulihan {
 
     /** Isi file .txt dan pesan yang dibagikan, supaya masih jelas kode apa ini waktu ditemukan setahun lagi. */
     fun berkas(kode: String, dibuat: String): String =
-        "Kode pemulihan Budgetku\n${tampil(kode)}\n\nUntuk membuat PIN baru kalau lupa PIN.\nDibuat $dibuat. Kode yang lebih lama tidak berlaku lagi.\n"
+        "Kode pemulihan Arunika Budget\n${tampil(kode)}\n\nUntuk membuat PIN baru kalau lupa PIN.\nDibuat $dibuat. Kode yang lebih lama tidak berlaku lagi.\n"
 
     /** Huruf kecil, spasi, dan tanda hubung yang diketik pengguna diabaikan. */
     fun rapikan(ketikan: String): String = ketikan.uppercase().filter { it.isLetterOrDigit() }

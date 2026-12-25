@@ -69,7 +69,7 @@ fun LayarPengaturan(
             }
             item {
                 TombolKedua("Kunci sekarang", Modifier.padding(top = 24.dp), onKlik = onKunci)
-                TeksRedup("Budgetku ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 16.dp))
+                TeksRedup("Arunika Budget ${BuildConfig.VERSION_NAME}, oleh Arunika Solutions", Modifier.padding(top = 16.dp))
             }
         }
     }

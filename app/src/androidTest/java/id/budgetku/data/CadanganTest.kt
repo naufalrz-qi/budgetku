@@ -92,7 +92,7 @@ class CadanganTest {
         val sekarang = saldo()
 
         assertEquals("Password backup salah. Data di HP tidak diubah.", ditolak("rahasia124", berkas))
-        val rusak = "File backup rusak atau bukan dari Budgetku. Data di HP tidak diubah."
+        val rusak = "File backup rusak atau bukan dari Arunika Budget. Data di HP tidak diubah."
         assertEquals(rusak, ditolak("rahasia123", berkas.copyOf(berkas.size / 2)))
         assertEquals(rusak, ditolak("rahasia123", berkas.copyOf().also { it[it.size - 5] = (it[it.size - 5] + 1).toByte() }))
         assertEquals(sekarang, saldo())
