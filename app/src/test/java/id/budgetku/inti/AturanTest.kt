@@ -1,8 +1,14 @@
 package id.budgetku.inti
 
+import id.budgetku.data.KelompokKategori
+import id.budgetku.data.KelompokKategori.KEBUTUHAN
+import id.budgetku.data.KelompokKategori.KEINGINAN
+import id.budgetku.data.KelompokKategori.TABUNGAN
 import id.budgetku.data.TingkatAlert
 import java.time.LocalDate
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -39,6 +45,76 @@ class AturanTest {
         assertEquals("25.000 + 12.500 × 2", Kalkulator.tampil("25000+12500×2"))
         assertEquals(50_000, Kalkulator.hitung("25000+12500×2"))
         assertEquals(5, Kalkulator.hitung("5+"))
+    }
+
+    @Test
+    fun `kalkulator lengkap menghitung kurung, persen, dan koma`() {
+        assertEquals(75_000, Kalkulator.hitung("(25000+12500)×2"))
+        assertEquals("kurung tutup boleh tidak ditulis", 75_000, Kalkulator.hitung("2×(25000+12500"))
+        assertEquals(25_000, Kalkulator.hitung("25000×("))
+        assertEquals(30_000, Kalkulator.hitung("1,5×20000"))
+        assertEquals("diskon", 90_000, Kalkulator.hitung("100000\u221210%"))
+        assertEquals("pajak dari jumlah di kirinya", 77_000, Kalkulator.hitung("50000+20000+10%"))
+        assertEquals(10_000, Kalkulator.hitung("100000×10%"))
+        assertEquals("10% × 50 bukan persen dari 100", 105, Kalkulator.hitung("100+10%×50"))
+        assertEquals(110, Kalkulator.hitung("100+(5+5)%"))
+        assertEquals(102, Kalkulator.hitung("100+(2+0%)"))
+        assertEquals("meneruskan hasil minus", -1_000, Kalkulator.hitung("\u2212500×2"))
+        assertEquals("Tidak bisa dibagi nol.", pesan { Kalkulator.hitung("5÷(3\u22123)") })
+        assertEquals("Nominal terlalu besar.", pesan { Kalkulator.hitung("1\u2212999999999999×999999999999") })
+    }
+
+    @Test
+    fun `tuts kurung, persen, dan koma memilih sendiri yang masuk akal`() {
+        fun ketik(vararg tuts: String) = tuts.fold("", Kalkulator::tekan)
+        assertEquals("(5+3)×2", ketik("()", "5", "+", "3", "()", "2"))
+        assertEquals("5×(3", ketik("5", "()", "+", "3"))
+        assertEquals("5%×3", ketik("%", "5", "%", "%", "3"))
+        assertEquals("0,5", ketik(",", "5", ","))
+        assertEquals("1+2", ketik("1", ",", "+", "2"))
+        assertEquals("(25.000 + 1,5) × 10%", Kalkulator.tampil("(25000+1,5)×10%"))
+    }
+
+    @Test
+    fun `tuts acak tidak pernah merusak kalkulator`() {
+        val tuts = listOf("0", "000", "1", "7", "9", ",", "()", "%", "+", "\u2212", "×", "÷")
+        val acak = Random(1)
+        repeat(20_000) {
+            val teks = List(acak.nextInt(1, 25)) { tuts.random(acak) }.fold("", Kalkulator::tekan)
+            // Selain InputDitolak, semuanya kesalahan program dan menggagalkan tes ini.
+            fun hasil(x: String) = try { Kalkulator.hitung(x).toString() } catch (galat: InputDitolak) { galat.message }
+            assertEquals(teks, hasil(teks), hasil(Kalkulator.tampil(teks)))
+            assertNotEquals(teks, "Hitungannya belum lengkap.", hasil(teks))
+        }
+    }
+
+    @Test
+    fun `rencana membagi pemasukan menurut persennya`() {
+        val r = Rencana(5_000_000)
+        assertEquals(listOf(2_500_000L, 1_500_000L, 1_000_000L), KelompokKategori.entries.map(r::nominal))
+        assertEquals(4_000_000, r.belanja)
+        assertEquals(1_050_000, r.ganti(TABUNGAN, 21).nominal(TABUNGAN))
+        assertEquals("tidak meluap", 999_999_999_999, Rencana(999_999_999_999, 100, 0, 0).belanja)
+        r.periksa()
+        assertEquals("Isi pemasukan sebulan dulu.", pesan { Rencana(0).periksa() })
+        assertEquals("Totalnya baru 90%. Harus pas 100%.", pesan { r.copy(kebutuhan = 40).periksa() })
+        assertEquals("Totalnya 110%. Harus pas 100%.", pesan { r.copy(kebutuhan = 60).periksa() })
+        assertEquals("Sisakan sebagian untuk belanja.", pesan { Rencana(5_000_000, 0, 0, 100).periksa() })
+    }
+
+    @Test
+    fun `usulan mengikuti kebiasaan dan hanya mengecilkan kategori harian`() {
+        val sewa = Kebiasaan(1, KEBUTUHAN, tetap = true, rata = 1_500_000)
+        val makan = Kebiasaan(2, KEBUTUHAN, tetap = false, rata = 1_500_000)
+        val bensin = Kebiasaan(3, KEBUTUHAN, tetap = false, rata = 500_000)
+        val hiburan = Kebiasaan(4, KEINGINAN, tetap = false, rata = 300_500)
+        // Kebutuhan biasanya 3.500.000 tapi porsinya 2.500.000: sisa setelah sewa 1.000.000 dibagi 3 banding 1.
+        assertEquals(
+            mapOf(1L to 1_500_000L, 2L to 750_000L, 3L to 250_000L, 4L to 300_000L),
+            Rencana(5_000_000).usulan(listOf(sewa, makan, bensin, hiburan)),
+        )
+        assertEquals("sewa melebihi porsinya", mapOf(1L to 1_500_000L, 2L to 0L), Rencana(1_000_000).usulan(listOf(sewa, makan)))
+        assertEquals(emptyMap<Long, Long>(), Rencana(5_000_000).usulan(emptyList()))
     }
 
     @Test

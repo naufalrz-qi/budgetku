@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import id.budgetku.data.JenisDompet
+import id.budgetku.data.KelompokKategori
 
 enum class Corak { BIRU, JINGGA, TOSKA, KUNING, MERAH_MUDA, HIJAU, UNGU, MERAH, NETRAL }
 
@@ -68,6 +69,22 @@ fun gayaKategori(nama: String, id: Long): Gaya {
     return GAYA.firstOrNull { (awalan, _) -> kata.any { k -> awalan.any(k::startsWith) } }?.second
         ?: Gaya(Ikon.Label, Corak.entries[(id % (Corak.entries.size - 1)).toInt()])
 }
+
+val KelompokKategori.teks: String
+    get() = when (this) {
+        KelompokKategori.KEBUTUHAN -> "Kebutuhan"
+        KelompokKategori.KEINGINAN -> "Keinginan"
+        KelompokKategori.TABUNGAN -> "Tabungan"
+    }
+
+val KelompokKategori.warna: Color
+    @Composable @ReadOnlyComposable get() = LocalWarna.current[
+        when (this) {
+            KelompokKategori.KEBUTUHAN -> Corak.BIRU
+            KelompokKategori.KEINGINAN -> Corak.JINGGA
+            KelompokKategori.TABUNGAN -> Corak.TOSKA
+        }
+    ]
 
 val JenisDompet.gaya: Gaya
     get() = when (this) {

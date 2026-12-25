@@ -7,6 +7,7 @@ import id.budgetku.data.Hutang
 import id.budgetku.data.JenisDompet
 import id.budgetku.data.JenisTransaksi
 import id.budgetku.data.Kategori
+import id.budgetku.data.TotalKategori
 import id.budgetku.data.Transaksi
 import id.budgetku.inti.InputDitolak
 import id.budgetku.inti.Periode
@@ -129,6 +130,23 @@ class TeksTest {
 }
 
 class GrafikTest {
+    @Test
+    fun `ketukan di donat menunjuk irisan yang benar`() {
+        val nilai = listOf(50L, 30, 20)
+        assertEquals(listOf(0, 0, 1, 1, 2, 2), listOf(0f, 0.49f, 0.51f, 0.79f, 0.81f, 1f).map { irisanDi(it, nilai) })
+    }
+
+    @Test
+    fun `kategori kecil digabung tanpa mengubah total`() {
+        val daftar = (1L..9).map { TotalKategori(it, "K$it", null, 1_000 - it * 100 + 1, kali = 1) }
+        assertEquals(daftar.take(6), irisanDonat(daftar.take(6)))
+        val irisan = irisanDonat(daftar)
+        assertEquals(IRISAN_MAKS, irisan.size)
+        assertEquals("4 kategori lain", irisan.last().nama)
+        assertEquals(daftar.sumOf { it.total }, irisan.sumOf { it.total })
+        assertEquals(9, irisan.sumOf { it.kali })
+    }
+
     @Test
     fun `angka skala pendek tapi tidak salah`() {
         assertEquals(

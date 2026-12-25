@@ -53,6 +53,9 @@ fun LayarKunci(
     onLupaPin: () -> Unit,
     onUbahKode: (String) -> Unit,
     onKirimKode: () -> Unit,
+    onSalinKode: () -> Unit,
+    onSimpanKode: () -> Unit,
+    onBagikanKode: () -> Unit,
     onKodeTersimpan: () -> Unit,
     onKembali: () -> Unit,
     onTutup: (() -> Unit)? = null,
@@ -79,7 +82,7 @@ fun LayarKunci(
                     penjelasan = "Ketik PIN yang sama sekali lagi.",
                     keadaan = keadaan, onKetik = onKetik, onHapus = onHapus,
                 )
-                Langkah.CATAT_KODE -> CatatKode(keadaan, onKodeTersimpan)
+                Langkah.CATAT_KODE -> CatatKode(keadaan, onSalinKode, onSimpanKode, onBagikanKode, onKodeTersimpan)
                 Langkah.MASUK_PIN -> {
                     // Sidik jari langsung diminta satu kali saat layar ini muncul.
                     LaunchedEffect(Unit) { if (bisaSidikJari) onSidikJari() }
@@ -119,13 +122,12 @@ private fun Judul(judul: String, penjelasan: String?) {
 @Composable
 private fun Pesan(keadaan: KeadaanKunci) {
     val teks = if (keadaan.tungguDetik > 0) "Coba lagi dalam ${keadaan.tungguDetik} detik." else keadaan.pesan
-    val kabarBaik = keadaan.langkah == Langkah.PIN_BARU && teks?.startsWith("Kode benar") == true
     Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
         if (teks != null) {
             Text(
                 teks,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (kabarBaik) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                color = if (keadaan.baik) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 textAlign = TextAlign.Center,
             )
         }
@@ -191,22 +193,31 @@ private fun TombolAngka(angka: Char, aktif: Boolean, onKetik: (Char) -> Unit) {
 }
 
 @Composable
-private fun CatatKode(keadaan: KeadaanKunci, onKodeTersimpan: () -> Unit) {
+private fun CatatKode(
+    keadaan: KeadaanKunci, onSalin: () -> Unit, onSimpan: () -> Unit, onBagikan: () -> Unit, onKodeTersimpan: () -> Unit,
+) {
     var sudahDicatat by rememberSaveable { mutableStateOf(false) }
 
     Judul(
-        judul = "Catat kode pemulihan",
-        penjelasan = "Kode ini satu-satunya cara membuat PIN baru kalau kamu lupa. " +
-            "Kode hanya ditampilkan sekali. Simpan di luar HP ini, misalnya di buku catatan.",
-    )
-    Spacer(Modifier.height(32.dp))
-    Text(
-        KodePemulihan.tampil(keadaan.kodeBaru),
-        style = MaterialTheme.typography.headlineSmall,
-        fontFamily = FontFamily.Monospace,
-        textAlign = TextAlign.Center,
+        judul = "Simpan kode pemulihan",
+        penjelasan = "Dipakai kalau kamu lupa PIN. Kodenya cuma muncul sekali, jadi simpan di tempat yang hanya bisa kamu buka.",
     )
     Spacer(Modifier.height(24.dp))
+    Kartu {
+        Text(
+            KodePemulihan.tampil(keadaan.kodeBaru),
+            Modifier.align(Alignment.CenterHorizontally),
+            style = MaterialTheme.typography.headlineSmall,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+        )
+    }
+    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TombolKedua("Salin", Modifier.weight(1f), aktif = !keadaan.sibuk, onKlik = onSalin)
+        TombolKedua("File .txt", Modifier.weight(1f), aktif = !keadaan.sibuk, onKlik = onSimpan)
+        TombolKedua("Bagikan", Modifier.weight(1f), aktif = !keadaan.sibuk, onKlik = onBagikan)
+    }
+    Pesan(keadaan)
     Row(
         modifier = Modifier.clip(MaterialTheme.shapes.medium)
             .toggleable(sudahDicatat, enabled = !keadaan.sibuk, role = Role.Checkbox) { sudahDicatat = it }
@@ -215,9 +226,9 @@ private fun CatatKode(keadaan: KeadaanKunci, onKodeTersimpan: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = sudahDicatat, onCheckedChange = null, enabled = !keadaan.sibuk)
-        Text("Kode sudah aku catat")
+        Text("Kode sudah aku simpan")
     }
-    Pesan(keadaan)
+    Spacer(Modifier.height(12.dp))
     TombolUtama(if (keadaan.sibuk) "Menyimpan..." else "Simpan PIN", aktif = sudahDicatat && !keadaan.sibuk, onKlik = onKodeTersimpan)
 }
 

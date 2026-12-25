@@ -2,15 +2,16 @@
 
 Aplikasi pencatat uang pribadi untuk Android. Semua data tersimpan di HP, tanpa internet.
 
-Status: **semua fitur versi 1.0 sudah ada**, tinggal diuji di HP.
+Status: **semua fitur versi 1.1 sudah ada**, tinggal diuji di HP.
 
-- **Catat** pengeluaran, pemasukan, dan pindah uang dengan keypad kalkulator, catatan, dan foto nota
+- **Catat** pengeluaran, pemasukan, dan pindah uang dengan keypad kalkulator, catatan, dan foto nota. Butuh hitungan panjang? Buka kalkulator lengkapnya: kurung, persen, koma, dan riwayat
 - **Dompet** dengan saldo otomatis, dan cocokkan saldo kalau angkanya beda dengan uang aslinya
 - **Budget** sebulan yang dibagi jadi jatah per hari, dengan peringatan sebelum lewat
+- **Rencana otomatis** dari pemasukan, dengan persentase kebutuhan, keinginan, dan tabungan yang bisa kamu atur
 - **Hutang dan pinjaman**, sekali bayar atau dicicil, dengan pengingat sekitar pukul 09.00
-- **Laporan** per hari, minggu, bulan, atau rentang tanggal, dengan grafik masuk dan keluar, belanja harian dibanding jatah, serta porsi tiap kategori
+- **Laporan** per hari, minggu, bulan, atau rentang tanggal, dengan grafik masuk dan keluar, belanja harian dibanding jatah, serta diagram lingkaran porsi tiap kategori
 - **Backup** jadi satu file terkunci password, dan pulihkan di HP baru
-- **Kunci** PIN dan sidik jari, kode pemulihan, serta tombol untuk menyembunyikan semua nominal
+- **Kunci** PIN dan sidik jari, kode pemulihan yang bisa disalin, disimpan jadi file `.txt`, atau dibagikan, serta tombol untuk menyembunyikan semua nominal
 
 **Belum pernah dicoba di HP asli.** Layarnya baru diuji lewat simulasi di komputer.
 
@@ -86,7 +87,7 @@ Versi uji dan versi asli terpisah, jadi datanya tidak ikut pindah sendiri. Buat 
 
 | Folder | Isi |
 | --- | --- |
-| `app/src/main/java/id/budgetku/inti` | Aturan yang tidak butuh Android: PIN, hash, format rupiah, kalkulator, periode, jatah, cicilan, kunci file backup |
+| `app/src/main/java/id/budgetku/inti` | Aturan yang tidak butuh Android: PIN, hash, format rupiah, kalkulator, periode, jatah, rencana persentase, cicilan, kunci file backup |
 | `app/src/main/java/id/budgetku/data` | Tabel, query, data awal, foto nota, backup, dan `BukuKas`: satu-satunya pintu untuk mengubah data |
 | `app/src/main/java/id/budgetku/layar` | Tampilan dan logika tiap layar |
 | `app/src/test` | Test yang berjalan di komputer |
@@ -98,6 +99,7 @@ Versi uji dan versi asli terpisah, jadi datanya tidak ikut pindah sendiri. Buat 
 - [ ] Kedua perintah test lulus
 - [ ] Saldo di versi uji sama dengan tabel di atas
 - [ ] PIN salah 5 kali memunculkan "Coba lagi dalam 30 detik."
+- [ ] Kode pemulihan bisa disalin, disimpan jadi file `.txt`, dan dibagikan
 - [ ] Lupa PIN bisa diatasi dengan kode pemulihan
 - [ ] Aplikasi terkunci lagi setelah 1 menit ditinggal
 - [ ] Mencatat satu pengeluaran selesai dalam 10 detik

@@ -16,6 +16,7 @@ object Ikon {
     val Atur = garis("M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0")
     val Balik = garis("M19 12H5M11 6l-6 6 6 6")
     val Silang = garis("M6 6l12 12M18 6 6 18")
+    val Kalkulator = garis("M5.5 3.5h13v17h-13zM8.8 7.3h6.4M8.8 11.5h.01M12 11.5h.01M15.2 11.5h.01M8.8 14.3h.01M12 14.3h.01M15.2 14.3h.01M8.8 17.1h.01M12 17.1h.01M15.2 17.1h.01")
     val HapusAngka = garis("M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5")
     val Lanjut = garis("M9 6l6 6-6 6")
     val Cari = garis("M4.5 11a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M16 16l4.5 4.5")

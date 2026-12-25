@@ -24,6 +24,8 @@ data class KeadaanKunci(
     /** PIN atau kode yang sedang diketik. */
     val isi: String = "",
     val pesan: String? = null,
+    /** true berarti [pesan] adalah kabar baik, bukan kesalahan. */
+    val baik: Boolean = false,
     /** Kode pemulihan yang baru dibuat, hanya terisi di langkah CATAT_KODE. */
     val kodeBaru: String = "",
     val tungguDetik: Long = 0,
@@ -100,6 +102,17 @@ class KunciViewModel(
         }
     }
 
+    /** @param tulis menaruh kodenya di luar aplikasi, misalnya ke file. Kegagalannya cukup diberitahukan. */
+    fun salinKode(kabar: String, tulis: () -> Unit) {
+        viewModelScope.launch {
+            // Kodenya batal dipakai kalau aplikasi terkunci lagi selama pengguna memilih tempat simpan.
+            if (_keadaan.value.langkah != Langkah.CATAT_KODE) return@launch
+            val berhasil = withContext(Dispatchers.IO) { runCatching(tulis) }.isSuccess
+            val kini = _keadaan.value
+            if (kini.langkah == Langkah.CATAT_KODE) _keadaan.value = kini.copy(pesan = if (berhasil) kabar else "Gagal. Coba cara lain untuk menyimpan kodenya.", baik = berhasil)
+        }
+    }
+
     /**
      * PIN baru disimpan setelah kode pemulihan dicatat. Kalau aplikasi ditutup sebelum itu,
      * tidak ada PIN setengah jadi yang kodenya tidak pernah dilihat pengguna.
@@ -120,7 +133,7 @@ class KunciViewModel(
                 _keadaan.value = KeadaanKunci()
                 if (gantiPin == null) sesi.buka() else gantiPin()
             } catch (galat: GagalMenyimpan) {
-                _keadaan.value = kini.copy(pesan = galat.message)
+                _keadaan.value = kini.copy(pesan = galat.message, baik = false)
             }
         }
     }
@@ -155,7 +168,7 @@ class KunciViewModel(
             return
         }
         coba({ kunci.cobaKode(kini.isi) }) {
-            _keadaan.value = KeadaanKunci(Langkah.PIN_BARU, pesan = "Kode benar. Sekarang buat PIN baru.")
+            _keadaan.value = KeadaanKunci(Langkah.PIN_BARU, pesan = "Kode benar. Sekarang buat PIN baru.", baik = true)
         }
     }
 

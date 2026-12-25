@@ -23,6 +23,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -59,12 +60,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import id.budgetku.data.SaldoDompet
 import id.budgetku.inti.Rupiah
 import java.time.LocalDate
@@ -87,7 +90,7 @@ fun uang(nominal: Long): String = if (LocalSensor.current) NOMINAL_TERTUTUP else
 @Composable
 fun BarJudul(judul: String, onKembali: (() -> Unit)? = null, kanan: @Composable () -> Unit = {}) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = if (onKembali == null) 20.dp else 8.dp, end = 8.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (onKembali == null) 20.dp else 8.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onKembali != null) TombolIkon(Ikon.Balik, "Kembali", onKembali)
@@ -110,7 +113,7 @@ fun TombolIkon(ikon: ImageVector, keterangan: String, onKlik: () -> Unit) {
 @Composable
 fun SubJudul(teks: String, kanan: @Composable () -> Unit = {}) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 44.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 40.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -136,9 +139,9 @@ fun Baris(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .then(if (onKlik == null) Modifier else Modifier.clickable(onClick = onKlik))
-            .heightIn(min = if (ikon == null && gaya == null) 52.dp else 60.dp)
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .heightIn(min = if (ikon == null && gaya == null) 48.dp else 54.dp)
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (gaya != null) IkonBulat(gaya.ikon, gaya.warna) else if (ikon != null) IkonBulat(ikon)
@@ -151,7 +154,7 @@ fun Baris(
 }
 
 @Composable
-fun IkonBulat(ikon: ImageVector, warna: Color = Color.Unspecified, ukuran: Dp = 42.dp) {
+fun IkonBulat(ikon: ImageVector, warna: Color = Color.Unspecified, ukuran: Dp = 38.dp) {
     val tema = MaterialTheme.colorScheme
     Box(
         Modifier.size(ukuran).background(if (warna.isSpecified) warna.copy(alpha = 0.16f) else tema.surfaceContainer, CircleShape),
@@ -169,9 +172,9 @@ fun BarisSakelar(judul: String, keterangan: String, nyala: Boolean, onUbah: (Boo
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(nyala, role = Role.Switch, onValueChange = onUbah)
-            .heightIn(min = 60.dp)
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .heightIn(min = 54.dp)
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (ikon != null) IkonBulat(ikon)
@@ -204,6 +207,12 @@ fun TeksRedup(teks: String, modifier: Modifier = Modifier, genting: Boolean = fa
     )
 }
 
+/** Satu baris yang mengecil sendiri di kolom sempit, supaya nominal tidak pernah patah atau terpotong. */
+@Composable
+fun TeksPas(teks: String, warna: Color, modifier: Modifier = Modifier, gaya: TextStyle = MaterialTheme.typography.bodyMedium) {
+    Text(teks, modifier, warna, TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = gaya.fontSize), style = gaya, maxLines = 1)
+}
+
 /** Angka utama satu halaman, dengan nama kecil di atasnya. */
 @Composable
 fun AngkaBesar(nama: String, nominal: Long, genting: Boolean = nominal < 0) {
@@ -229,7 +238,7 @@ fun Kartu(
     isi: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = warna, contentColor = warnaIsi) {
-        Column(Modifier.padding(20.dp), content = isi)
+        Column(Modifier.padding(16.dp), content = isi)
     }
 }
 
@@ -244,8 +253,8 @@ fun Peringatan(teks: String, genting: Boolean = false, onKlik: (() -> Unit)? = n
             .clip(MaterialTheme.shapes.medium)
             .background(if (genting) warna.errorContainer else warna.tertiaryContainer)
             .then(if (onKlik == null) Modifier else Modifier.clickable(onClick = onKlik))
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -342,14 +351,14 @@ fun Pilihan(teks: String, dipilih: Boolean, ikon: ImageVector? = null, gaya: Gay
             selectedContainerColor = MaterialTheme.colorScheme.primary,
             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
         ),
-        modifier = Modifier.heightIn(min = 44.dp),
+        modifier = Modifier.heightIn(min = 38.dp),
     )
 }
 
 @Composable
 fun <T> Segmen(pilihan: List<Pair<T, String>>, dipilih: T, onPilih: (T) -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, CircleShape).padding(4.dp).selectableGroup(),
+        modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, CircleShape).padding(3.dp).selectableGroup(),
     ) {
         pilihan.forEach { (nilai, teks) ->
             val aktif = nilai == dipilih
@@ -360,7 +369,7 @@ fun <T> Segmen(pilihan: List<Pair<T, String>>, dipilih: T, onPilih: (T) -> Unit,
                     .clip(CircleShape)
                     .background(if (aktif) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .selectable(aktif, role = Role.RadioButton) { onPilih(nilai) }
-                    .heightIn(min = 42.dp),
+                    .heightIn(min = 40.dp),
             ) {
                 Text(
                     teks,
@@ -384,7 +393,7 @@ fun BarisGeser(modifier: Modifier = Modifier, isi: @Composable () -> Unit) {
 
 // ---------- Tombol ----------
 
-private val TINGGI_TOMBOL = 54.dp
+private val TINGGI_TOMBOL = 48.dp
 private val JARAK_TOMBOL = PaddingValues(horizontal = 16.dp)
 
 @Composable
@@ -433,7 +442,7 @@ fun IsianTeks(label: String, isi: String, panjangMaksimal: Int, onUbah: (String)
     TextField(
         value = isi,
         onValueChange = { onUbah(it.take(panjangMaksimal)) },
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         colors = warnaIsian(),
@@ -446,7 +455,7 @@ fun IsianSandi(label: String, isi: String, onUbah: (String) -> Unit) {
     TextField(
         value = isi,
         onValueChange = onUbah,
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         colors = warnaIsian(),
@@ -489,7 +498,7 @@ fun IsianUang(label: String, nominal: Long?, modifier: Modifier = Modifier, onUb
     TextField(
         value = TextFieldValue(teks, TextRange(teks.length)),
         onValueChange = { onUbah(it.text.filter(Char::isDigit).take(12).toLongOrNull()) },
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         placeholder = { Text("Rp0") },
         singleLine = true,
         interactionSource = sumber,
@@ -501,18 +510,21 @@ fun IsianUang(label: String, nominal: Long?, modifier: Modifier = Modifier, onUb
 }
 
 @Composable
-fun IsianAngka(label: String, isi: Int?, panjang: Int, akhiran: String, onUbah: (Int?) -> Unit) {
+fun IsianAngka(
+    label: String, isi: Int?, panjang: Int, akhiran: String? = null, modifier: Modifier = Modifier, onUbah: (Int?) -> Unit,
+) {
     val teks = isi?.toString().orEmpty()
     TextField(
         value = TextFieldValue(teks, TextRange(teks.length)),
         onValueChange = { onUbah(it.text.filter(Char::isDigit).take(panjang).toIntOrNull()) },
-        label = { Text(label) },
-        suffix = { Text(akhiran) },
+        // Kolomnya sering sempit. Label lebih baik lewat sedikit di atas akhirannya daripada terpotong.
+        label = { Text(label, softWrap = false, overflow = TextOverflow.Visible) },
+        suffix = akhiran?.let { { Text(it) } },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         colors = warnaIsian(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     )
 }
 

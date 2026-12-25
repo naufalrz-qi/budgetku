@@ -87,11 +87,11 @@ private fun TextStyle.rapi(ukuran: Int, tebal: FontWeight, jarak: Double = 0.0) 
 
 private val Huruf = Typography().run {
     copy(
-        displayMedium = displayMedium.rapi(44, FontWeight.SemiBold, -0.02),
-        displaySmall = displaySmall.rapi(36, FontWeight.SemiBold, -0.02),
-        headlineLarge = headlineLarge.rapi(32, FontWeight.SemiBold, -0.02),
-        titleLarge = titleLarge.rapi(22, FontWeight.SemiBold, -0.01),
-        titleMedium = titleMedium.rapi(16, FontWeight.Medium),
+        displayMedium = displayMedium.rapi(40, FontWeight.SemiBold, -0.02),
+        displaySmall = displaySmall.rapi(32, FontWeight.SemiBold, -0.02),
+        headlineLarge = headlineLarge.rapi(28, FontWeight.SemiBold, -0.02),
+        titleLarge = titleLarge.rapi(20, FontWeight.SemiBold, -0.01),
+        titleMedium = titleMedium.rapi(15, FontWeight.Medium),
         titleSmall = titleSmall.rapi(14, FontWeight.SemiBold),
         bodyLarge = bodyLarge.copy(letterSpacing = 0.sp, fontFeatureSettings = "tnum"),
         bodyMedium = bodyMedium.copy(letterSpacing = 0.sp, fontFeatureSettings = "tnum"),
@@ -99,11 +99,11 @@ private val Huruf = Typography().run {
 }
 
 private val Bentuk = Shapes(
-    extraSmall = RoundedCornerShape(14.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable

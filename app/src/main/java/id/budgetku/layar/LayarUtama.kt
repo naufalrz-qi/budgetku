@@ -8,17 +8,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Snackbar
@@ -263,6 +264,8 @@ private fun Halaman(
                 onKetik = catat::ketik,
                 onHapusAngka = catat::hapusAngka,
                 onKosongkan = catat::kosongkan,
+                onHitung = catat::hitung,
+                onPakaiRiwayat = catat::pakaiRiwayat,
                 onRincian = { utama.bukaLembar(Lembar.Rincian) },
                 onBiayaLain = { utama.bukaLembar(Lembar.BiayaAdmin) },
                 onSimpan = catat::simpan,
@@ -278,11 +281,13 @@ private fun Halaman(
             val tombol by budget.tombol.keadaan.collectAsStateWithLifecycle()
             LayarBudget(
                 isi = budget.isi ?: return,
+                rataRata = budget.rataRata,
                 pratinjau = budget.pratinjau,
                 peringatan = budget.peringatan,
                 nama = nama,
                 tombol = tombol,
                 onUbah = budget::ubah,
+                onIsiOtomatis = budget::isiOtomatis,
                 onSimpan = budget::simpan,
                 onBatalSimpan = budget::batalSimpan,
                 onKembali = utama::kembali,
@@ -332,7 +337,7 @@ private fun Halaman(
                 }
             }
             LaunchedEffect(kunci) { kunci.mulaiDariAwal() }
-            LayarKunci(kunci, bisaSidikJari = false, onSidikJari = {}, onTutup = utama::kembali)
+            LayarKunci(kunci, pemilih, bisaSidikJari = false, onSidikJari = {}, onTutup = utama::kembali)
         }
         Tempat.Aktivitas -> {
             val daftar by remember { utama.aktivitas() }.collectAsStateWithLifecycle(null)
@@ -440,7 +445,7 @@ private fun LembarBawah(
 
 @Composable
 private fun BarBawah(tempat: Tempat, onPilih: (Tempat) -> Unit, onCatat: () -> Unit) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+    ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
         listOf(
             Triple(Tempat.Beranda, Ikon.Beranda, "Beranda"),
             Triple(Tempat.Transaksi, Ikon.Daftar, "Transaksi"),
@@ -449,9 +454,10 @@ private fun BarBawah(tempat: Tempat, onPilih: (Tempat) -> Unit, onCatat: () -> U
             Triple(Tempat.Laporan, Ikon.Grafik, "Laporan"),
         ).forEach { tab ->
             if (tab == null) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    FloatingActionButton(
+                Box(contentAlignment = Alignment.Center) {
+                    SmallFloatingActionButton(
                         onClick = onCatat,
+                        modifier = Modifier.size(48.dp),
                         shape = CircleShape,
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -460,7 +466,7 @@ private fun BarBawah(tempat: Tempat, onPilih: (Tempat) -> Unit, onCatat: () -> U
                 }
             } else {
                 val (tujuan, ikon, teks) = tab
-                NavigationBarItem(
+                ShortNavigationBarItem(
                     selected = tempat == tujuan,
                     onClick = { onPilih(tujuan) },
                     icon = { Icon(ikon, contentDescription = null) },

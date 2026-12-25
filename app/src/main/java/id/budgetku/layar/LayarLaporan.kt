@@ -126,7 +126,7 @@ private fun IsiLaporan(hasil: HasilLaporan, laporan: Laporan, dompet: List<Saldo
 private fun DaftarKategori(judul: String, daftar: List<TotalKategori>, total: Long, batas: Map<Long, Long>) {
     if (daftar.isEmpty()) return
     SubJudul(judul)
-    if (daftar.size > 1) BatangPorsi(daftar)
+    if (daftar.size > 1) DonatPorsi(judul, daftar, total)
     daftar.forEach { k ->
         val budget = batas[k.id]
         val lewat = budget != null && k.total > budget
@@ -150,9 +150,4 @@ private fun DaftarKategori(judul: String, daftar: List<TotalKategori>, total: Lo
             }
         }
     }
-}
-
-private fun persen(bagian: Long, total: Long): String = when (val p = bagian * 100 / total) {
-    0L -> "<1%"
-    else -> "$p%"
 }

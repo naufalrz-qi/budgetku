@@ -36,6 +36,7 @@ class IntiTest {
             assertEquals(kode, KodePemulihan.rapikan(KodePemulihan.tampil(kode)))
         }
         assertEquals("ABCD-EFGH-JKMN", KodePemulihan.tampil("ABCDEFGHJKMN"))
+        assertTrue("ABCD-EFGH-JKMN" in KodePemulihan.berkas("ABCDEFGHJKMN", "1 Jan 2027"))
     }
 
     @Test

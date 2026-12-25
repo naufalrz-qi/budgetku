@@ -171,6 +171,9 @@ data class LogAktivitas(
 object KunciAtur {
     const val TANGGAL_GAJIAN = "tanggal_gajian"
 
+    /** Pemasukan sebulan dan persen kebutuhan, keinginan, tabungan, misalnya "5000000,50,30,20". Kosong berarti budget diisi sendiri. */
+    const val RENCANA = "rencana"
+
     /** Tanggal lokal saat aplikasi pertama kali dibuka. Dipakai untuk memotong budget periode pertama. */
     const val MULAI_PAKAI = "mulai_pakai"
 

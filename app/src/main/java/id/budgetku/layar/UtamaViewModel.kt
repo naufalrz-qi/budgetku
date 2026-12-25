@@ -12,6 +12,7 @@ import id.budgetku.data.JadwalBerikut
 import id.budgetku.data.JenisDompet
 import id.budgetku.data.JenisTransaksi
 import id.budgetku.data.Kategori
+import id.budgetku.data.KelompokKategori
 import id.budgetku.data.KunciAtur
 import id.budgetku.data.Ringkasan
 import id.budgetku.data.SaldoDompet
@@ -359,11 +360,11 @@ class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas
 
     // ---------- Kategori ----------
 
-    fun simpanKategori(nama: String, sifat: SifatKategori?) {
+    fun simpanKategori(nama: String, sifat: SifatKategori?, kelompok: KelompokKategori?) {
         val form = _lembar.value as? Lembar.FormKategori ?: return
         simpanLembar {
-            if (form.kategori == null) buku.tambahKategori(nama, form.arah, sifat)
-            else buku.ubahKategori(form.kategori.id, nama, sifat)
+            if (form.kategori == null) buku.tambahKategori(nama, form.arah, sifat, kelompok)
+            else buku.ubahKategori(form.kategori.id, nama, sifat, kelompok)
             Kabar("Kategori tersimpan.")
         }
     }

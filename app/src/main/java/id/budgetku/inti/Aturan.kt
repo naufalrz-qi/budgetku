@@ -1,5 +1,6 @@
 package id.budgetku.inti
 
+import id.budgetku.data.KelompokKategori
 import id.budgetku.data.TingkatAlert
 import java.math.BigDecimal
 import java.math.MathContext
@@ -24,53 +25,103 @@ object Kalkulator {
     private const val PANJANG_ANGKA = 12
     private const val PANJANG_TEKS = 60
     private val OPERATOR = charArrayOf('+', '\u2212', '×', '÷')
-    private val bagian = Regex("""\d+|[+\u2212×÷]""")
+    private val bagian = Regex("""\d+(,\d*)?|[+\u2212×÷()%]""")
 
     /**
-     * Menambahkan satu [tuts] ke [teks]: angka, "000", atau operator. Ketikan yang tidak masuk akal diabaikan,
-     * dan operator baru menggantikan operator yang terakhir diketik.
+     * Menambahkan satu [tuts] ke [teks]: angka, "000", koma, operator, "%", atau "()" yang memilih sendiri kurung buka
+     * atau tutup. Ketikan yang tidak masuk akal diabaikan, dan operator baru menggantikan operator yang terakhir diketik.
      */
     fun tekan(teks: String, tuts: String): String {
-        val angkaAkhir = teks.takeLastWhile(Char::isDigit)
-        return when {
-            tuts[0] in OPERATOR -> if (teks.isEmpty()) teks else teks.trimEnd(*OPERATOR) + tuts
+        val angkaAkhir = teks.takeLastWhile { it.isDigit() || it == ',' }
+        val akhir = teks.lastOrNull()
+        val baru = when {
+            tuts[0] in OPERATOR -> teks.trimEnd(',', *OPERATOR).let { if (it.isEmpty() || it.endsWith('(')) teks else it + tuts }
+            tuts == "%" -> if (angkaAkhir.isEmpty() && akhir != ')') teks else teks.trimEnd(',') + tuts
+            tuts == "()" -> when {
+                akhir == null || akhir == '(' || akhir in OPERATOR -> "$teks("
+                teks.count { it == '(' } > teks.count { it == ')' } -> teks.trimEnd(',') + ")"
+                else -> teks.trimEnd(',') + "×("
+            }
+            akhir == ')' || akhir == '%' -> tekan("$teks×", tuts)
+            tuts == "," -> if (',' in angkaAkhir) teks else if (angkaAkhir.isEmpty()) "${teks}0," else "$teks,"
             tuts == "000" && angkaAkhir.all { it == '0' } -> teks
-            angkaAkhir.length + tuts.length > PANJANG_ANGKA || teks.length + tuts.length > PANJANG_TEKS -> teks
+            angkaAkhir.length + tuts.length > PANJANG_ANGKA -> teks
             angkaAkhir == "0" -> teks.dropLast(1) + tuts
             else -> teks + tuts
         }
+        return if (baru.length > PANJANG_TEKS) teks else baru
     }
 
-    fun adaOperator(teks: String): Boolean = teks.any { it in OPERATOR }
+    /** false berarti [teks] sudah berupa satu angka utuh, jadi tidak ada yang perlu dihitung. */
+    fun adaHitungan(teks: String): Boolean = teks.trimStart('\u2212').any { !it.isDigit() }
+
+    /** true berarti [teks] sedang menunggu angka berikutnya. */
+    fun menungguAngka(teks: String): Boolean = teks.isNotEmpty() && (teks.last() == '(' || teks.last() in OPERATOR)
 
     /** "25000+12500×2" menjadi "25.000 + 12.500 × 2". */
-    fun tampil(teks: String): String = bagian.findAll(teks).joinToString(" ") {
-        if (it.value[0].isDigit()) Rupiah.tulis(it.value.toLong()).removePrefix("Rp") else it.value
-    }
-
-    /** "25.000 + 12.500 × 2" menjadi 50000. Kali dan bagi lebih dulu, operator di ujung diabaikan. */
-    fun hitung(teks: String): Long {
-        val isi = bagian.findAll(teks.replace(".", "")).map { it.value }.toList().dropLastWhile { !it[0].isDigit() }
-        if (isi.isEmpty()) return 0
-        tolakJika(isi.withIndex().any { (ke, x) -> x[0].isDigit() != (ke % 2 == 0) }) { "Hitungannya belum lengkap." }
-
-        val suku = ArrayDeque(listOf(BigDecimal(isi[0])))
-        for (ke in 1 until isi.size step 2) {
-            val angka = BigDecimal(isi[ke + 1])
-            when (isi[ke]) {
-                "+" -> suku += angka
-                "×" -> suku += suku.removeLast() * angka
-                "÷" -> {
-                    tolakJika(angka.signum() == 0) { "Tidak bisa dibagi nol." }
-                    suku += suku.removeLast().divide(angka, MathContext.DECIMAL64)
-                }
-                else -> suku += -angka
-            }
+    fun tampil(teks: String): String = bagian.findAll(teks).joinToString("") {
+        val isi = it.value
+        when {
+            isi[0].isDigit() -> Rupiah.tulis(isi.substringBefore(',').toLong()).removePrefix("Rp") + isi.dropWhile(Char::isDigit)
+            isi[0] in OPERATOR -> " $isi "
+            else -> isi
         }
-        val hasil = suku.fold(BigDecimal.ZERO, BigDecimal::add).setScale(0, RoundingMode.HALF_UP)
-        tolakJika(hasil > BigDecimal(MAKSIMAL)) { "Nominal terlalu besar." }
+    }.trim()
+
+    /** "25.000 + 12.500 × 2" menjadi 50000. Operator dan kurung buka di ujung diabaikan, kurung tutup boleh tidak ditulis. */
+    fun hitung(teks: String): Long {
+        val isi = bagian.findAll(teks.replace(".", "")).map { it.value }.toList().dropLastWhile { it[0] == '(' || it[0] in OPERATOR }
+        if (isi.isEmpty()) return 0
+        val hasil = Hitungan(isi).semua().setScale(0, RoundingMode.HALF_UP)
+        tolakJika(hasil.abs() > BigDecimal(MAKSIMAL)) { "Nominal terlalu besar." }
         return hasil.toLong()
     }
+
+    /** Membaca [isi] dari kiri ke kanan. Kurung paling dulu, lalu persen, kali dan bagi, dan terakhir tambah dan kurang. */
+    private class Hitungan(private val isi: List<String>) {
+        private var ke = 0
+
+        /** true berarti suku yang baru dibaca hanya sebuah persen, misalnya "10%" tapi bukan "10% × 5". */
+        private var persen = false
+
+        fun semua(): BigDecimal = jumlah().also { tolakJika(ke < isi.size) { BELUM } }
+
+        private fun ambil(vararg yang: String): String? = isi.getOrNull(ke)?.takeIf { it in yang }?.also { ke++ }
+
+        /** "200.000 − 10%" berarti dipotong 10% dari 200.000, sama seperti kalkulator HP. */
+        private fun jumlah(): BigDecimal {
+            var hasil = kaliBagi()
+            while (true) {
+                val tanda = ambil("+", "\u2212") ?: return hasil.also { persen = false }
+                val suku = kaliBagi().let { if (persen) it * hasil else it }
+                hasil = if (tanda == "+") hasil + suku else hasil - suku
+            }
+        }
+
+        private fun kaliBagi(): BigDecimal {
+            var hasil = angka()
+            while (true) {
+                val tanda = ambil("×", "÷") ?: return hasil
+                val berikut = angka()
+                tolakJika(tanda == "÷" && berikut.signum() == 0) { "Tidak bisa dibagi nol." }
+                hasil = if (tanda == "×") hasil * berikut else hasil.divide(berikut, MathContext.DECIMAL64)
+                persen = false
+            }
+        }
+
+        private fun angka(): BigDecimal {
+            if (ambil("\u2212") != null) return -angka()
+            val hasil = if (ambil("(") != null) jumlah().also { ambil(")") } else {
+                val teks = isi.getOrNull(ke++)
+                tolakJika(teks == null || !teks[0].isDigit()) { BELUM }
+                BigDecimal(teks!!.replace(',', '.'))
+            }
+            persen = ambil("%") != null
+            return if (persen) hasil.movePointLeft(2) else hasil
+        }
+    }
+
+    private const val BELUM = "Hitungannya belum lengkap."
 }
 
 /** Satu periode budget: dari tanggal gajian sampai sehari sebelum gajian berikutnya. */
@@ -134,6 +185,51 @@ data class Jatah(
                 },
             )
         }
+    }
+}
+
+/** Pengeluaran sebulan yang biasa di satu kategori. */
+data class Kebiasaan(val kategoriId: Long, val kelompok: KelompokKategori, val tetap: Boolean, val rata: Long)
+
+/** Pembagian [pemasukan] sebulan dalam persen. Budget belanjanya adalah kebutuhan ditambah keinginan. */
+data class Rencana(val pemasukan: Long, val kebutuhan: Int = 50, val keinginan: Int = 30, val tabungan: Int = 20) {
+    val persen get() = kebutuhan + keinginan + tabungan
+    val belanja get() = nominal(KelompokKategori.KEBUTUHAN) + nominal(KelompokKategori.KEINGINAN)
+
+    fun nominal(kelompok: KelompokKategori): Long = pemasukan / 100 * bagian(kelompok) + pemasukan % 100 * bagian(kelompok) / 100
+
+    fun bagian(kelompok: KelompokKategori): Int = when (kelompok) {
+        KelompokKategori.KEBUTUHAN -> kebutuhan
+        KelompokKategori.KEINGINAN -> keinginan
+        KelompokKategori.TABUNGAN -> tabungan
+    }
+
+    fun ganti(kelompok: KelompokKategori, persen: Int): Rencana = when (kelompok) {
+        KelompokKategori.KEBUTUHAN -> copy(kebutuhan = persen)
+        KelompokKategori.KEINGINAN -> copy(keinginan = persen)
+        KelompokKategori.TABUNGAN -> copy(tabungan = persen)
+    }
+
+    fun periksa() {
+        tolakJika(pemasukan <= 0) { "Isi pemasukan sebulan dulu." }
+        tolakJika(persen != 100) { "Totalnya baru $persen%. Harus pas 100%.".replace(if (persen > 100) "baru " else "", "") }
+        tolakJika(belanja <= 0) { "Sisakan sebagian untuk belanja." }
+    }
+
+    /**
+     * Batas tiap kategori dari kebiasaan. Kategori tetap dipakai apa adanya, karena sewa tidak bisa dihemat harian.
+     * Kategori harian dikecilkan bersama-sama kalau kelompoknya melebihi porsinya di rencana ini.
+     */
+    fun usulan(biasa: List<Kebiasaan>): Map<Long, Long> = biasa.groupBy { it.kelompok }.flatMap { (kelompok, isi) ->
+        val (tetap, harian) = isi.partition { it.tetap }
+        val ruang = maxOf(0, nominal(kelompok) - tetap.sumOf { it.rata })
+        val kecilkan = minOf(1.0, ruang.toDouble() / maxOf(1, harian.sumOf { it.rata }))
+        tetap.map { it.kategoriId to (it.rata + SERIBU - 1) / SERIBU * SERIBU } +
+            harian.map { it.kategoriId to (it.rata * kecilkan).toLong() / SERIBU * SERIBU }
+    }.toMap()
+
+    private companion object {
+        const val SERIBU = 1_000
     }
 }
 

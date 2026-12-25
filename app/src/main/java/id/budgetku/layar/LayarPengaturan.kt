@@ -22,9 +22,11 @@ import androidx.compose.ui.unit.dp
 import id.budgetku.BuildConfig
 import id.budgetku.data.ArahKategori
 import id.budgetku.data.Kategori
+import id.budgetku.data.KelompokKategori
 import id.budgetku.data.LogAktivitas
 import id.budgetku.data.SetelanBudget
 import id.budgetku.data.SifatKategori
+import id.budgetku.data.kelompokPasti
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -103,11 +105,12 @@ fun LembarKategori(
     form: Lembar.FormKategori,
     tombol: KeadaanTombol,
     onBerubah: () -> Unit,
-    onSimpan: (nama: String, sifat: SifatKategori?) -> Unit,
+    onSimpan: (nama: String, sifat: SifatKategori?, kelompok: KelompokKategori?) -> Unit,
     onArsipkan: () -> Unit,
 ) {
     var nama by rememberSaveable { mutableStateOf(form.kategori?.nama.orEmpty()) }
     var sifat by rememberSaveable { mutableStateOf(form.kategori?.sifat ?: SifatKategori.HARIAN) }
+    var kelompok by rememberSaveable { mutableStateOf(form.kategori?.kelompokPasti ?: KelompokKategori.KEINGINAN) }
 
     IsianTeks("Nama kategori", nama, PANJANG_NAMA) { nama = it; onBerubah() }
     if (form.arah == ArahKategori.KELUAR) {
@@ -117,6 +120,11 @@ fun LembarKategori(
             else "Disisihkan duluan dari budget, misalnya sewa dan internet.",
             Modifier.padding(top = 8.dp),
         )
+        // Dipakai untuk membagi budget otomatis.
+        Segmen(
+            listOf(KelompokKategori.KEBUTUHAN, KelompokKategori.KEINGINAN).map { it to it.teks }, kelompok,
+            { kelompok = it; onBerubah() }, Modifier.padding(top = 12.dp),
+        )
     }
     PesanGalat(tombol.pesan, Modifier.padding(top = 12.dp))
 
@@ -125,7 +133,7 @@ fun LembarKategori(
         if (form.kategori != null) {
             TombolKedua(if (form.kategori.diarsipkan) "Aktifkan" else "Arsipkan", Modifier.weight(1f), aktif, onKlik = onArsipkan)
         }
-        TombolUtama("Simpan", Modifier.weight(1f), aktif) { onSimpan(nama, sifat) }
+        TombolUtama("Simpan", Modifier.weight(1f), aktif) { onSimpan(nama, sifat, kelompok) }
     }
 }
 

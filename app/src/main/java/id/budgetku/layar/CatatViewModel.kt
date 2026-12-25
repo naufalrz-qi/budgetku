@@ -25,6 +25,12 @@ data class IsiCatat(
     val jenis: JenisTransaksi = JenisTransaksi.KELUAR,
     /** Angka dan operator persis seperti yang diketik, misalnya "25000+12500". */
     val ketikan: String = "",
+    /** true berarti [ketikan] adalah hasil "=", jadi angka berikutnya memulai hitungan baru. */
+    val hasilBaru: Boolean = false,
+    /** Hitungan yang sudah ditekan "=" beserta hasilnya, terbaru di akhir. */
+    val riwayat: List<Pair<String, Long>> = emptyList(),
+    /** Kalkulator lengkap sedang terbuka. */
+    val kalkulator: Boolean = false,
     val dompetId: Long,
     /** Hanya untuk pindah uang. */
     val dompetTujuanId: Long? = null,
@@ -112,11 +118,37 @@ class CatatViewModel(
     fun pilihJenis(jenis: JenisTransaksi) =
         ubahIsi { it.copy(jenis = jenis, kategoriId = null, dompetTujuanId = null, biayaAdmin = 0) }
 
-    fun ketik(tuts: String) = ubahIsi { it.copy(ketikan = Kalkulator.tekan(it.ketikan, tuts)) }
+    /** Setelah "=", operator meneruskan hasilnya, sedangkan angka memulai hitungan baru. */
+    fun ketik(tuts: String) = ubahIsi {
+        val awal = if (it.hasilBaru && (tuts[0].isDigit() || tuts == ",")) "" else it.ketikan
+        it.copy(ketikan = Kalkulator.tekan(awal, tuts), hasilBaru = false)
+    }
 
-    fun hapusAngka() = ubahIsi { it.copy(ketikan = it.ketikan.dropLast(1)) }
+    fun hapusAngka() = ubahIsi { it.copy(ketikan = it.ketikan.dropLast(1), hasilBaru = false) }
 
-    fun kosongkan() = ubahIsi { it.copy(ketikan = "") }
+    fun kosongkan() = ubahIsi { it.copy(ketikan = "", hasilBaru = false) }
+
+    /** Tombol "=" di kalkulator lengkap. */
+    fun hitung() {
+        val ketikan = _isi.value?.ketikan ?: return
+        if (!Kalkulator.adaHitungan(ketikan)) return
+        try {
+            val hasil = Kalkulator.hitung(ketikan)
+            ubahIsi {
+                it.copy(ketikan = jadiKetikan(hasil), hasilBaru = true, riwayat = (it.riwayat + (ketikan to hasil)).takeLast(MAKS_RIWAYAT))
+            }
+        } catch (galat: InputDitolak) {
+            tombol.tolak(galat.message!!)
+        }
+    }
+
+    /** Melanjutkan hitungan yang sedang menunggu angka, atau menggantikan yang ada di layar. */
+    fun pakaiRiwayat(hasil: Long) = ubahIsi {
+        val lanjut = Kalkulator.menungguAngka(it.ketikan)
+        it.copy(ketikan = (if (lanjut) it.ketikan else "") + jadiKetikan(hasil), hasilBaru = !lanjut)
+    }
+
+    private fun jadiKetikan(hasil: Long) = hasil.toString().replace('-', '\u2212')
 
     /** Foto yang gagal tidak menghalangi transaksinya. */
     fun tambahFoto(sumber: Uri) {
@@ -169,5 +201,6 @@ class CatatViewModel(
 
     private companion object {
         const val JEDA_TEKAN_GANDA = 500L
+        const val MAKS_RIWAYAT = 20
     }
 }

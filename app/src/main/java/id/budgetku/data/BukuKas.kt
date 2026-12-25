@@ -5,7 +5,9 @@ import androidx.room3.withWriteTransaction
 import id.budgetku.inti.Cicilan
 import id.budgetku.inti.InputDitolak
 import id.budgetku.inti.Jatah
+import id.budgetku.inti.Kebiasaan
 import id.budgetku.inti.Periode
+import id.budgetku.inti.Rencana
 import id.budgetku.inti.Rupiah
 import id.budgetku.inti.tingkatAlert
 import id.budgetku.inti.tolakJika
@@ -38,7 +40,19 @@ data class SetelanBudget(
     val jatahTetap: Long = 0,
     /** Id kategori ke nominal. Kategori yang tidak disebut berarti tanpa budget. */
     val perKategori: Map<Long, Long> = emptyMap(),
+    /** null berarti [total] diisi sendiri, bukan dari persentase. */
+    val rencana: Rencana? = null,
 )
+
+/** Rata-rata sebulan dari [bulan] periode terakhir yang tercatat penuh. [bulan] 0 berarti belum ada. */
+data class RataRata(val bulan: Int, val pemasukan: Long, val kategori: List<Kebiasaan>)
+
+/** Satu bagian dari rencana persentase dan yang sudah terpakai di periode ini. */
+data class PorsiRencana(val kelompok: KelompokKategori, val batas: Long, val terpakai: Long)
+
+/** Kategori buatan sendiri yang belum dipilih kelompoknya ditebak dari sifatnya. */
+val Kategori.kelompokPasti: KelompokKategori
+    get() = kelompok ?: if (sifat == SifatKategori.TETAP) KelompokKategori.KEBUTUHAN else KelompokKategori.KEINGINAN
 
 data class HutangBaru(
     val arah: ArahHutang,
@@ -78,6 +92,8 @@ data class Ringkasan(
     val perluBackup: Boolean,
     /** Periode sekarang, untuk semua dompet. */
     val arus: Arus,
+    /** Kosong berarti budgetnya tidak memakai rencana persentase. */
+    val rencana: List<PorsiRencana>,
 )
 
 /** Uang masuk dan keluar di satu rentang. Pindah uang dan hutang tidak ikut, sama seperti di laporan. */
@@ -261,16 +277,29 @@ class BukuKas(
     }
 
     /** @param sifat wajib untuk kategori keluar, dan diabaikan untuk kategori masuk. */
-    suspend fun tambahKategori(nama: String, arah: ArahKategori, sifat: SifatKategori?): Long = db.withWriteTransaction {
-        val baru = Kategori(nama = namaKategori(nama, arah), arah = arah, sifat = sifatUntuk(arah, sifat))
+    suspend fun tambahKategori(
+        nama: String, arah: ArahKategori, sifat: SifatKategori?, kelompok: KelompokKategori? = null,
+    ): Long = db.withWriteTransaction {
+        val baru = Kategori(
+            nama = namaKategori(nama, arah), arah = arah, sifat = sifatUntuk(arah, sifat),
+            kelompok = kelompok.takeIf { arah == ArahKategori.KELUAR },
+        )
         val id = db.kategoriDao().tambah(baru)
         log("Tambah", "kategori", id)
         id
     }
 
-    suspend fun ubahKategori(id: Long, nama: String, sifat: SifatKategori?) = db.withWriteTransaction {
+    /** @param kelompok null berarti tidak diganti. */
+    suspend fun ubahKategori(
+        id: Long, nama: String, sifat: SifatKategori?, kelompok: KelompokKategori? = null,
+    ) = db.withWriteTransaction {
         val lama = checkNotNull(db.kategoriDao().ambil(id))
-        db.kategoriDao().ubah(lama.copy(nama = namaKategori(nama, lama.arah, id), sifat = sifatUntuk(lama.arah, sifat)))
+        db.kategoriDao().ubah(
+            lama.copy(
+                nama = namaKategori(nama, lama.arah, id), sifat = sifatUntuk(lama.arah, sifat),
+                kelompok = if (lama.arah == ArahKategori.KELUAR) kelompok ?: lama.kelompok else null,
+            )
+        )
         log("Ubah", "kategori", id)
     }
 
@@ -306,6 +335,7 @@ class BukuKas(
 
     /** Berlaku mulai periode sekarang. Budget periode sebelumnya tidak disentuh. */
     suspend fun simpanBudget(isi: SetelanBudget) = db.withWriteTransaction {
+        isi.rencana?.periksa()
         val jumlahKategori = isi.perKategori.values.sum()
         tolakJika(isi.total <= 0) { "Isi budget sebulan dulu." }
         tolakJika(jumlahKategori > isi.total) {
@@ -313,6 +343,7 @@ class BukuKas(
         }
         require(isi.tanggalGajian in 1..31 && isi.ambangPersen in 1..100 && isi.jatahTetap >= 0)
         require(isi.perKategori.values.all { it >= 0 })
+        require(isi.rencana == null || isi.rencana.belanja == isi.total)
 
         val mulai = Periode.yangMemuat(hariIni, isi.tanggalGajian).awal.toString()
         fun baris(kategoriId: Long?, periode: PeriodeBudget, nominal: Long) = Budget(
@@ -326,11 +357,51 @@ class BukuKas(
                 kategori.map { baris(it.id, PeriodeBudget.BULANAN, isi.perKategori[it.id] ?: 0) }
         )
         db.pengaturanDao().simpan(Pengaturan(KunciAtur.TANGGAL_GAJIAN, isi.tanggalGajian.toString()))
+        val rencana = isi.rencana?.run { listOf(pemasukan, kebutuhan, keinginan, tabungan).joinToString(",") }.orEmpty()
+        db.pengaturanDao().simpan(Pengaturan(KunciAtur.RENCANA, rencana))
         log("Ubah", "budget")
     }
 
     /** null berarti budget belum pernah diisi. */
-    suspend fun setelanBudget(): SetelanBudget? = db.withReadTransaction { bacaBudget()?.second }
+    suspend fun setelanBudget(): SetelanBudget? = db.withReadTransaction { bacaBudget()?.second?.copy(rencana = bacaRencana()) }
+
+    private suspend fun bacaRencana(): Rencana? {
+        val isi = db.pengaturanDao().ambil(KunciAtur.RENCANA).orEmpty().split(',').mapNotNull(String::toLongOrNull)
+        return if (isi.size == 4) Rencana(isi[0], isi[1].toInt(), isi[2].toInt(), isi[3].toInt()) else null
+    }
+
+    /**
+     * Bahan usulan otomatis: rata-rata dari paling banyak 3 periode terakhir. Periode berjalan dan periode
+     * saat aplikasi baru dipasang tidak ikut, karena catatannya belum penuh dan rata-ratanya jadi terlalu kecil.
+     */
+    suspend fun rataRata(): RataRata = db.withReadTransaction {
+        val mulaiPakai = db.pengaturanDao().ambil(KunciAtur.MULAI_PAKAI)?.let(LocalDate::parse) ?: hariIni
+        val gajian = db.pengaturanDao().ambil(KunciAtur.TANGGAL_GAJIAN)?.toInt() ?: 1
+        val penuh = generateSequence(Periode.yangMemuat(hariIni, gajian)) { Periode.yangMemuat(it.awal.minusDays(1), gajian) }
+            .drop(1).take(PERIODE_RATA).takeWhile { it.awal >= mulaiPakai }.toList()
+        if (penuh.isEmpty()) return@withReadTransaction RataRata(0, 0, emptyList())
+
+        val (awal, akhir) = penuh.last().awal.toString() to penuh.first().akhir.toString()
+        val kategori = db.kategoriDao().semua().filter { !it.diarsipkan }.associateBy { it.id }
+        RataRata(
+            bulan = penuh.size,
+            pemasukan = db.transaksiDao().totalPerKategori(JenisTransaksi.MASUK, awal, akhir).sumOf { it.total } / penuh.size,
+            kategori = db.transaksiDao().totalPerKategori(JenisTransaksi.KELUAR, awal, akhir).mapNotNull { total ->
+                kategori[total.id]?.let {
+                    Kebiasaan(it.id, it.kelompokPasti, tetap = it.sifat == SifatKategori.TETAP, rata = total.total / penuh.size)
+                }
+            },
+        )
+    }
+
+    /** Kosong kalau budgetnya diisi sendiri. Tabungan tidak punya angka terpakai, karena bukan pengeluaran. */
+    private suspend fun porsiRencana(periode: Periode): List<PorsiRencana> {
+        val rencana = bacaRencana() ?: return emptyList()
+        val kelompok = db.kategoriDao().semua().associate { it.id to it.kelompokPasti }
+        val terpakai = db.transaksiDao().totalPerKategori(JenisTransaksi.KELUAR, periode.awal.toString(), periode.akhir.toString())
+            .groupingBy { kelompok[it.id] }.fold(0L) { jumlah, k -> jumlah + k.total }
+        return KelompokKategori.entries.map { PorsiRencana(it, rencana.nominal(it), terpakai[it] ?: 0) }
+    }
 
     /** null berarti budget belum pernah diisi. */
     suspend fun jatahHariIni(): Jatah? = db.withReadTransaction { bacaBudget()?.let { (p, b) -> hitungJatah(p, b) } }
@@ -540,8 +611,9 @@ class BukuKas(
         // Yang belum pernah backup dihitung sejak mulai memakai aplikasi, supaya hari pertama tidak langsung ditegur.
         val sejak = backup ?: db.pengaturanDao().ambil(KunciAtur.MULAI_PAKAI)?.let(LocalDate::parse)
         val alert = hitungAlert()
+        val budget = bacaBudget()
         Ringkasan(
-            jatah = bacaBudget()?.let { (p, b) -> hitungJatah(p, b) },
+            jatah = budget?.let { (p, b) -> hitungJatah(p, b) },
             tingkatJatah = alert.find { it.sumber == JATAH_HARIAN }?.tingkat,
             alert = alert.filter { it.sumber != JATAH_HARIAN }.sortedByDescending { it.tingkat },
             hutangTerdekat = jadwal.firstOrNull(),
@@ -549,6 +621,7 @@ class BukuKas(
             backupTerakhir = backup,
             perluBackup = sejak != null && sejak.plusDays(JARAK_BACKUP) < hariIni,
             arus = arus(listOf(periode(hariIni))).single(),
+            rencana = budget?.let { (p, _) -> porsiRencana(p) }.orEmpty(),
         )
     }
 
@@ -612,6 +685,8 @@ class BukuKas(
 
         /** Pengingat muncul kalau backup terakhir lebih dari sekian hari. */
         private const val JARAK_BACKUP = 7L
+
+        private const val PERIODE_RATA = 3
         private val BISA_DICATAT = setOf(JenisTransaksi.MASUK, JenisTransaksi.KELUAR, JenisTransaksi.MUTASI)
     }
 }

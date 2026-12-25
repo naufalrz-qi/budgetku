@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -47,6 +49,9 @@ import id.budgetku.data.TotalHari
 import id.budgetku.data.TotalKategori
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 /**
  * Uang masuk dan keluar dengan panjang batang yang bisa dibandingkan.
@@ -58,7 +63,7 @@ fun KartuArus(masuk: Long, keluar: Long, modifier: Modifier = Modifier, denganSi
     val terbesar = maxOf(masuk, keluar, 1)
     val warna = LocalWarna.current
     Kartu(modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BarisArus("Masuk", masuk, terbesar, Ikon.UangMasuk, warna.masuk)
             BarisArus("Keluar", keluar, terbesar, Ikon.UangKeluar, warna.keluar)
             if (denganSisa) {
@@ -75,9 +80,9 @@ fun KartuArus(masuk: Long, keluar: Long, modifier: Modifier = Modifier, denganSi
 
 @Composable
 private fun BarisArus(nama: String, nominal: Long, terbesar: Long, ikon: ImageVector, warna: Color) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        IkonBulat(ikon, warna)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        IkonBulat(ikon, warna, 32.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TeksRedup(nama, Modifier.weight(1f))
                 TeksNominal(uang(nominal))
@@ -161,26 +166,91 @@ fun GrafikHarian(awal: LocalDate, jumlahHari: Int, isi: List<TotalHari>, jatah: 
     }
 }
 
-/** Seluruh pengeluaran atau pemasukan dalam satu batang. Nama dan persennya ada di daftar di bawahnya. */
+/** Lebih dari ini irisannya terlalu tipis untuk dibedakan dan diketuk. */
+const val IRISAN_MAKS = 6
+
+/** Kategori kecil dijadikan satu irisan supaya donatnya tetap terbaca. Rinciannya tetap ada di daftar di bawahnya. */
+fun irisanDonat(daftar: List<TotalKategori>): List<TotalKategori> {
+    if (daftar.size <= IRISAN_MAKS) return daftar
+    val sisa = daftar.drop(IRISAN_MAKS - 1)
+    return daftar.take(IRISAN_MAKS - 1) + TotalKategori(0, "${sisa.size} kategori lain", sifat = null, sisa.sumOf { it.total }, sisa.sumOf { it.kali })
+}
+
+/** Irisan yang memuat [posisi], dari 0 di arah jam 12 sampai 1 searah jarum jam. */
+fun irisanDi(posisi: Float, nilai: List<Long>): Int {
+    val batas = posisi.toDouble() * nilai.sum()
+    var jumlah = 0L
+    return nilai.indexOfFirst { jumlah += it; batas < jumlah }.let { if (it < 0) nilai.lastIndex else it }
+}
+
+/** Porsi tiap kategori dari [total], awalnya menunjuk ke yang paling besar. [daftar] urut dari yang terbesar. */
 @Composable
-fun BatangPorsi(daftar: List<TotalKategori>) {
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).height(14.dp).clip(CircleShape),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        daftar.forEach { k -> Box(Modifier.weight(k.total.toFloat()).fillMaxHeight().background(gayaKategori(k.nama, k.id).warna)) }
+fun DonatPorsi(judul: String, daftar: List<TotalKategori>, total: Long) {
+    val irisan = remember(daftar) { irisanDonat(daftar) }
+    var dipilih by remember(daftar) { mutableStateOf(0) }
+    val warna = irisan.map { gayaKategori(it.nama, it.id).warna }
+    val keterangan = "Diagram lingkaran ${judul.lowercase()}. " + irisan.joinToString(", ") { "${it.nama} ${persen(it.total, total)}" } + "."
+
+    Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
+        Canvas(
+            Modifier.size(192.dp).semantics { contentDescription = keterangan }.pointerInput(irisan) {
+                detectTapGestures {
+                    val x = it.x - size.width / 2f
+                    val y = it.y - size.height / 2f
+                    // Lubang di tengah berisi tulisan, jadi ketukan di sana tidak menunjuk irisan mana pun.
+                    if (hypot(x, y) > size.width * 0.3f) {
+                        val putaran = atan2(x, -y) / (2 * PI.toFloat())
+                        dipilih = irisanDi(if (putaran < 0) putaran + 1 else putaran, irisan.map(TotalKategori::total))
+                    }
+                }
+            },
+        ) {
+            val tebal = 20.dp.toPx()
+            val menonjol = 28.dp.toPx()
+            val garisTengah = size.width - menonjol
+            val celah = Math.toDegrees(2.dp.toPx() / (garisTengah / 2.0)).toFloat()
+            var mulai = -90f
+            irisan.forEachIndexed { i, k ->
+                val sapuan = 360f * k.total / total
+                drawArc(
+                    warna[i], mulai + celah / 2, (sapuan - celah).coerceAtLeast(0.8f), useCenter = false,
+                    topLeft = Offset(menonjol / 2, menonjol / 2), size = Size(garisTengah, garisTengah),
+                    style = Stroke(if (i == dipilih) menonjol else tebal),
+                )
+                mulai += sapuan
+            }
+        }
+        Column(Modifier.width(118.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val k = irisan[dipilih]
+            TeksPas(k.nama, MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(persen(k.total, total), style = MaterialTheme.typography.headlineSmall)
+            TeksPas(uang(k.total), MaterialTheme.colorScheme.onSurface, gaya = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
+fun persen(bagian: Long, total: Long): String = when (val p = bagian * 100 / total) {
+    0L -> "<1%"
+    else -> "$p%"
+}
+
+/** Satu batang yang dibagi menurut besarnya tiap bagian. Yang nilainya 0 dilewati. */
+@Composable
+fun BatangBagian(bagian: List<Pair<Float, Color>>, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().height(12.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        bagian.forEach { (nilai, warna) -> if (nilai > 0) Box(Modifier.weight(nilai).fillMaxHeight().background(warna)) }
     }
 }
 
 @Composable
-private fun KunciWarna(warna: Color, teks: String, putus: Boolean = false) {
+fun KunciWarna(warna: Color, teks: String, putus: Boolean = false) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (putus) {
             repeat(2) { Box(Modifier.size(width = 6.dp, height = 2.dp).background(warna)) }
         } else {
-            Box(Modifier.size(10.dp).background(warna, CircleShape))
+            Box(Modifier.size(8.dp).background(warna, CircleShape))
         }
-        TeksRedup(teks)
+        TeksPas(teks, MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

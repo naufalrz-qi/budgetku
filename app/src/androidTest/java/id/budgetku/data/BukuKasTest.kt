@@ -8,6 +8,8 @@ import id.budgetku.data.JenisTransaksi.KELUAR
 import id.budgetku.data.JenisTransaksi.MASUK
 import id.budgetku.data.JenisTransaksi.MUTASI
 import id.budgetku.inti.InputDitolak
+import id.budgetku.inti.Kebiasaan
+import id.budgetku.inti.Rencana
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -146,6 +148,64 @@ class BukuKasTest {
         kini = kini.plusDays(1)
         assertEquals(89_736L, buku.jatahHariIni()!!.jatahHariIni)
         assertEquals(0, buku.alertSekarang().size)
+    }
+
+    @Test
+    fun rencanaPersentaseTersimpanDanTerpantau() = runBlocking {
+        val rencana = Rencana(5_000_000, 50, 30, 20)
+        val isi = SetelanBudget(4_000_000, 1, perKategori = mapOf(sewa to 1_500_000), rencana = rencana)
+        assertEquals("Totalnya baru 90%. Harus pas 100%.", ditolak { buku.simpanBudget(isi.copy(rencana = rencana.copy(kebutuhan = 40))) })
+        assertNull("yang ditolak tidak tersimpan", buku.setelanBudget())
+        assertEquals(emptyList<PorsiRencana>(), buku.ringkasan().rencana)
+
+        buku.simpanBudget(isi)
+        assertEquals(isi, buku.setelanBudget())
+        val kopi = buku.tambahKategori("Kopi", ArahKategori.KELUAR, SifatKategori.HARIAN, KelompokKategori.KEINGINAN)
+        val bebas = buku.tambahKategori("Arisan", ArahKategori.KELUAR, SifatKategori.TETAP)
+        keluar(1_500_000, sewa); keluar(50_000); keluar(20_000, kopi); keluar(100_000, bebas)
+        keluar(700_000, tanggal = LocalDate.of(2026, 11, 30)) // Periode sebelumnya.
+        assertEquals(
+            listOf(
+                PorsiRencana(KelompokKategori.KEBUTUHAN, 2_500_000, 1_650_000),
+                PorsiRencana(KelompokKategori.KEINGINAN, 1_500_000, 20_000),
+                PorsiRencana(KelompokKategori.TABUNGAN, 1_000_000, 0),
+            ),
+            buku.ringkasan().rencana,
+        )
+        buku.ubahKategori(kopi, "Kopi", SifatKategori.HARIAN, KelompokKategori.KEBUTUHAN)
+        buku.ubahKategori(kopi, "Ngopi", SifatKategori.HARIAN)
+        assertEquals("nama diganti, kelompoknya tetap", KelompokKategori.KEBUTUHAN, db.kategoriDao().ambil(kopi)!!.kelompok)
+
+        val sendiri = SetelanBudget(3_000_000, 1)
+        buku.simpanBudget(sendiri)
+        assertEquals(sendiri, buku.setelanBudget())
+        assertEquals(emptyList<PorsiRencana>(), buku.ringkasan().rencana)
+    }
+
+    @Test
+    fun rataRataHanyaDariPeriodePenuh() = runBlocking {
+        val gajian = LocalDate.of(2026, 11, 1)
+        buku.catat(Catatan(MASUK, 5_000_000, bank, gajian, kategoriId = gaji))
+        keluar(900_000, tanggal = gajian.plusDays(9))
+        keluar(1_500_000, sewa, gajian.plusDays(2))
+        keluar(77_000) // Desember masih berjalan.
+        val november = RataRata(
+            1, 5_000_000,
+            listOf(
+                Kebiasaan(sewa, KelompokKategori.KEBUTUHAN, tetap = true, rata = 1_500_000),
+                Kebiasaan(makan, KelompokKategori.KEBUTUHAN, tetap = false, rata = 900_000),
+            ),
+        )
+        assertEquals(november, buku.rataRata())
+
+        kini = kini.plusMonths(2) // Februari: rata-rata November sampai Januari.
+        assertEquals(3, buku.rataRata().bulan)
+        assertEquals(500_000L, buku.rataRata().kategori.first { it.kategoriId == sewa }.rata)
+        kini = kini.plusMonths(1) // Maret: November tidak ikut lagi.
+        assertEquals(listOf(Kebiasaan(makan, KelompokKategori.KEBUTUHAN, false, 77_000 / 3)), buku.rataRata().kategori)
+
+        db.pengaturanDao().simpan(Pengaturan(KunciAtur.MULAI_PAKAI, "2027-02-02"))
+        assertEquals("bulan pertama belum penuh", RataRata(0, 0, emptyList()), buku.rataRata())
     }
 
     @Test

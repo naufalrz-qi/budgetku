@@ -39,6 +39,7 @@ class MenungguHasil : ViewModel() {
 class Pemilih(
     val potret: (hasil: (Uri) -> Unit) -> Boolean,
     val pilihFoto: (hasil: (Uri) -> Unit) -> Boolean,
+    /** Nama berakhiran .txt membuat file teks biasa. */
     val buatFile: (nama: String, hasil: (Uri) -> Unit) -> Boolean,
     val bukaFile: (hasil: (Uri) -> Unit) -> Boolean,
     val mintaNotifikasi: () -> Unit,
@@ -55,6 +56,7 @@ fun ingatPemilih(): Pemilih {
     val kamera = rememberLauncherForActivityResult(TakePicture()) { menunggu.terima(if (it) menunggu.fotoKamera else null) }
     val galeri = rememberLauncherForActivityResult(PickVisualMedia(), menunggu::terima)
     val buat = rememberLauncherForActivityResult(CreateDocument("application/octet-stream"), menunggu::terima)
+    val buatTeks = rememberLauncherForActivityResult(CreateDocument("text/plain"), menunggu::terima)
     val buka = rememberLauncherForActivityResult(OpenDocument(), menunggu::terima)
     val izin = rememberLauncherForActivityResult(RequestPermission()) {}
 
@@ -72,7 +74,7 @@ fun ingatPemilih(): Pemilih {
             coba(hasil) { kamera.launch(tujuan) }
         },
         pilihFoto = { hasil -> coba(hasil) { galeri.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) } },
-        buatFile = { nama, hasil -> coba(hasil) { buat.launch(nama) } },
+        buatFile = { nama, hasil -> coba(hasil) { (if (nama.endsWith(".txt")) buatTeks else buat).launch(nama) } },
         bukaFile = { hasil -> coba(hasil) { buka.launch(arrayOf("*/*")) } },
         mintaNotifikasi = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) izin.launch(Manifest.permission.POST_NOTIFICATIONS)

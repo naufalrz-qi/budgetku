@@ -1,10 +1,6 @@
 package id.budgetku.layar
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,9 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,14 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import id.budgetku.data.BukuKas
 import id.budgetku.data.Dompet
 import id.budgetku.data.Foto
@@ -61,11 +52,19 @@ fun LayarCatat(
     onKetik: (String) -> Unit,
     onHapusAngka: () -> Unit,
     onKosongkan: () -> Unit,
+    onHitung: () -> Unit,
+    onPakaiRiwayat: (Long) -> Unit,
     onRincian: () -> Unit,
     onBiayaLain: () -> Unit,
     onSimpan: () -> Unit,
     onBatal: () -> Unit,
 ) {
+    if (isi.kalkulator) {
+        return KalkulatorLengkap(
+            isi, tombol.pesan, onKetik, onHapusAngka, onKosongkan, onHitung, onPakaiRiwayat,
+            onTutup = { onUbahIsi { it.copy(kalkulator = false) } },
+        )
+    }
     var pilihTanggal by rememberSaveable { mutableStateOf(false) }
     val pindah = isi.jenis == JenisTransaksi.MUTASI
     // Yang sudah diarsipkan hanya muncul kalau memang dipakai oleh transaksi yang sedang diubah.
@@ -77,7 +76,7 @@ fun LayarCatat(
         val sangatPendek = maxHeight < 460.dp
         Column(if (sangatPendek) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize()) {
             Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 8.dp, end = 20.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -92,7 +91,7 @@ fun LayarCatat(
                 }
             }
 
-            Nominal(isi, tombol.pesan, if (pendek) 34 else 44)
+            Nominal(isi, tombol.pesan, if (pendek) 32 else 40, TextAlign.Center)
 
             val tengah = if (sangatPendek) Modifier else Modifier.weight(1f).verticalScroll(rememberScrollState())
             if (pindah) {
@@ -107,14 +106,19 @@ fun LayarCatat(
                 }
             }
 
-            BarisGeser(Modifier.padding(top = 4.dp)) {
-                Pilihan(kapan(isi.tanggal), dipilih = false, Ikon.Kalender) { pilihTanggal = true }
-                Pilihan(isi.catatan.ifEmpty { "Catatan" }.take(18), dipilih = false, onPilih = onRincian)
-                Pilihan(if (isi.foto.isEmpty()) "Foto" else "${isi.foto.size} foto", dipilih = false, Ikon.Kamera, onPilih = onRincian)
+            Row(Modifier.padding(top = 4.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                BarisGeser(Modifier.weight(1f)) {
+                    Pilihan(kapan(isi.tanggal), dipilih = false, Ikon.Kalender) { pilihTanggal = true }
+                    Pilihan(isi.catatan.ifEmpty { "Catatan" }.take(18), dipilih = false, onPilih = onRincian)
+                    Pilihan(if (isi.foto.isEmpty()) "Foto" else "${isi.foto.size} foto", dipilih = false, Ikon.Kamera, onPilih = onRincian)
+                }
+                FilledTonalIconButton({ onUbahIsi { it.copy(kalkulator = true) } }, Modifier.size(width = 64.dp, height = 40.dp)) {
+                    Icon(Ikon.Kalkulator, contentDescription = "Buka kalkulator", tint = MaterialTheme.colorScheme.primary)
+                }
             }
 
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp)) {
-                Tuts(if (pendek) 46.dp else 56.dp, onKetik, onHapusAngka, onKosongkan)
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp)) {
+                TutsRingkas(if (pendek) 42.dp else 50.dp, onKetik, onHapusAngka, onKosongkan)
                 Spacer(Modifier.height(8.dp))
                 TombolUtama(if (tombol.terkunci) "Menyimpan..." else "Simpan", aktif = !tombol.terkunci, onKlik = onSimpan)
             }
@@ -125,25 +129,6 @@ fun LayarCatat(
         DialogTanggal(isi.tanggal, paling = LocalDate.now(), onTutup = { pilihTanggal = false }) { tanggal ->
             onUbahIsi { it.copy(tanggal = tanggal) }
         }
-    }
-}
-
-/** Hasil hitungannya selalu yang paling besar, dan hitungannya sendiri ada di atasnya. */
-@Composable
-private fun Nominal(isi: IsiCatat, pesan: String?, ukuran: Int) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        TeksRedup(if (Kalkulator.adaOperator(isi.ketikan)) Kalkulator.tampil(isi.ketikan) else "")
-        Text(
-            // Angka yang sedang diketik tetap terlihat walau sensor aktif, supaya bisa diperiksa.
-            isi.nominal?.let(Rupiah::tulis) ?: "Rp\u2013",
-            style = MaterialTheme.typography.displayMedium,
-            color = if (isi.ketikan.isEmpty()) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = ukuran.sp),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        PesanGalat(pesan, Modifier.padding(top = 4.dp))
     }
 }
 
@@ -200,47 +185,6 @@ private fun PilihanPindah(
 fun LembarBiayaAdmin(isi: IsiCatat, onUbahIsi: ((IsiCatat) -> IsiCatat) -> Unit, onSelesai: () -> Unit) {
     IsianUang("Biaya admin", isi.biayaAdmin.takeIf { it > 0 }) { biaya -> onUbahIsi { it.copy(biayaAdmin = biaya ?: 0) } }
     TombolUtama("Selesai", Modifier.padding(top = 20.dp), onKlik = onSelesai)
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun Tuts(tinggi: Dp, onKetik: (String) -> Unit, onHapus: () -> Unit, onKosongkan: () -> Unit) {
-    listOf("789÷", "456×", "123\u2212").forEach { baris ->
-        Row { baris.forEach { SatuTuts(it.toString(), tinggi, Modifier.weight(1f)) { onKetik(it.toString()) } } }
-    }
-    Row {
-        SatuTuts("0", tinggi, Modifier.weight(1f)) { onKetik("0") }
-        SatuTuts("000", tinggi, Modifier.weight(1f)) { onKetik("000") }
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.weight(1f).height(tinggi).clip(MaterialTheme.shapes.medium).combinedClickable(
-                role = Role.Button, onLongClickLabel = "Kosongkan nominal", onLongClick = onKosongkan, onClick = onHapus,
-            ),
-        ) { Icon(Ikon.HapusAngka, contentDescription = "Hapus angka", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        SatuTuts("+", tinggi, Modifier.weight(1f)) { onKetik("+") }
-    }
-}
-
-@Composable
-private fun SatuTuts(teks: String, tinggi: Dp, modifier: Modifier, onKlik: () -> Unit) {
-    val dibaca = when (teks) {
-        "+" -> "tambah"
-        "\u2212" -> "kurang"
-        "×" -> "kali"
-        "÷" -> "bagi"
-        else -> null
-    }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier.height(tinggi).clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onKlik)
-            .then(if (dibaca == null) Modifier else Modifier.semantics { contentDescription = dibaca }),
-    ) {
-        Text(
-            teks,
-            style = MaterialTheme.typography.headlineSmall,
-            color = if (dibaca == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-        )
-    }
 }
 
 /** Isian yang jarang dipakai: catatan, tanda tak terduga, dan foto nota. */
