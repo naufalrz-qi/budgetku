@@ -75,6 +75,9 @@ interface DompetDao {
     @Query("$SALDO WHERE diarsipkan = 0 OR saldo != 0 ORDER BY id")
     fun pantauSaldo(): Flow<List<SaldoDompet>>
 
+    @Query("SELECT COALESCE(SUM(saldo), 0) FROM ($SALDO)")
+    suspend fun totalUang(): Long
+
     @Query("$SALDO WHERE id = :id")
     suspend fun saldo(id: Long): SaldoDompet?
 
@@ -225,6 +228,14 @@ interface TransaksiDao {
         """
     )
     suspend fun totalPerJenis(awal: String, akhir: String, dompetId: Long? = null): List<TotalJenis>
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(nominal), 0) FROM transaksi
+        WHERE jenis = 'KELUAR' AND tak_terduga = 1 AND dihapus_utc IS NULL AND tanggal_lokal BETWEEN :awal AND :akhir
+        """
+    )
+    suspend fun totalTakTerduga(awal: String, akhir: String): Long
 
     /** Biaya admin dan bunga yang dicatat otomatis tidak dihitung, karena bukan pengguna yang memilihnya. */
     @Query(

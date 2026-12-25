@@ -167,7 +167,7 @@ fun LembarLihat(
     Text(uang(t.nominal), style = MaterialTheme.typography.displaySmall, maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
     Rincian("Tanggal", kapan(LocalDate.parse(t.tanggalLokal)))
     if (t.jenis != JenisTransaksi.MUTASI) Rincian("Dompet", nama.namaDompet(t.dompetId))
-    if (lembar.biayaAdmin > 0) Rincian("Biaya admin", uang(lembar.biayaAdmin))
+    if (lembar.biayaAdmin > 0) RincianUang("Biaya admin", lembar.biayaAdmin)
     if (t.catatan.isNotEmpty()) Rincian("Catatan", t.catatan)
     if (t.takTerduga) Rincian("Tak terduga", "Ya")
     DeretFoto(lembar.foto, berkas)
@@ -200,5 +200,18 @@ fun Rincian(nama: String, isi: String) {
     ) {
         TeksRedup(nama)
         Text(isi, Modifier.weight(1f), textAlign = TextAlign.End)
+    }
+}
+
+/** Seperti [Rincian], tapi nominalnya selalu utuh. Kalau sempit, namanya yang turun baris. */
+@Composable
+fun RincianUang(nama: String, nominal: Long) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TeksRedup(nama, Modifier.weight(1f))
+        Text(uang(nominal))
     }
 }

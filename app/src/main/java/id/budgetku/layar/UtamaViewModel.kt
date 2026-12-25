@@ -3,6 +3,7 @@ package id.budgetku.layar
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import id.budgetku.data.ArahKategori
+import id.budgetku.data.BahanRencana
 import id.budgetku.data.BudgetkuDatabase
 import id.budgetku.data.BukuKas
 import id.budgetku.data.Dompet
@@ -48,6 +49,7 @@ sealed interface Tempat {
     data object Pengaturan : Tempat
     data object Kategori : Tempat
     data object Budget : Tempat
+    data object Rencana : Tempat
     data object Backup : Tempat
     data object Aktivitas : Tempat
     data object GantiPin : Tempat
@@ -84,6 +86,9 @@ sealed interface Lembar {
     /** [kategori] null berarti kategori baru. */
     data class FormKategori(val kategori: Kategori?, val arah: ArahKategori) : Lembar
 }
+
+/** Tabel yang memengaruhi angka di Beranda dan Rencana. */
+private val TABEL_HITUNGAN = arrayOf("dompet", "transaksi", "kategori", "budget", "hutang", "jadwal_hutang", "pengaturan")
 
 /** Satu baris di daftar hutang. [berikut] null berarti sudah lunas. */
 data class BarisHutang(val ringkas: HutangRingkas, val berikut: JadwalBerikut?)
@@ -195,8 +200,10 @@ class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas
 
     /** Dihitung ulang setiap kali salah satu tabelnya berubah, dan setiap kali aplikasi ditampilkan lagi. */
     val ringkasan: StateFlow<Ringkasan?> =
-        db.invalidationTracker.createFlow("transaksi", "kategori", "budget", "hutang", "jadwal_hutang", "pengaturan")
-            .conflate().map { buku.ringkasan() }.simpanTerakhir()
+        db.invalidationTracker.createFlow(*TABEL_HITUNGAN).conflate().map { buku.ringkasan() }.simpanTerakhir()
+
+    val bahanRencana: StateFlow<BahanRencana?> =
+        db.invalidationTracker.createFlow(*TABEL_HITUNGAN).conflate().map { buku.bahanRencana() }.simpanTerakhir()
 
     val setelanBudget: Flow<SetelanBudget?> =
         db.invalidationTracker.createFlow("budget", "pengaturan").map { buku.setelanBudget() }

@@ -35,6 +35,7 @@ import id.budgetku.data.SaldoDompet
 import id.budgetku.data.TingkatAlert
 import id.budgetku.data.Transaksi
 import id.budgetku.inti.Jatah
+import id.budgetku.inti.Kesiapan
 import java.time.LocalDate
 
 /** Tiga hal yang harus terbaca dalam 5 detik ada paling atas: total uang, jatah hari ini, dan hutang terdekat. */
@@ -48,6 +49,7 @@ fun LayarBeranda(
     onSensor: (Boolean) -> Unit,
     onPengaturan: () -> Unit,
     onBudget: () -> Unit,
+    onRencana: () -> Unit,
     onHutang: (Long) -> Unit,
     onBayar: (Long) -> Unit,
     onBackup: () -> Unit,
@@ -83,6 +85,7 @@ fun LayarBeranda(
                     val teks = if (LocalSensor.current) tutupNominal(a.kalimat) else a.kalimat
                     Peringatan("$teks.", a.tingkat == TingkatAlert.MERAH, onBudget)
                 }
+                BarisRencana(ringkasan.kesiapan, onRencana)
                 if (ringkasan.perluBackup) {
                     val kapan = ringkasan.backupTerakhir?.let { "Backup terakhir ${tanggalPendek(it)}." } ?: "Belum ada backup."
                     Peringatan("$kapan Kalau HP hilang, datanya ikut hilang.", onKlik = onBackup)
@@ -163,6 +166,18 @@ private fun KartuJatah(jatah: Jatah, tingkat: TingkatAlert?, onBudget: () -> Uni
             if (keterangan != null) Text(keterangan, style = MaterialTheme.typography.bodyMedium)
         }
     }
+}
+
+/** Pintu ke layar rencana, sekaligus jawaban paling singkatnya: cukup atau tidak uangnya sampai gajian. */
+@Composable
+private fun BarisRencana(kesiapan: Kesiapan, onRencana: () -> Unit) {
+    val sampai = "sampai ${tanggalPendek(kesiapan.sampai)}"
+    val teks = when {
+        kesiapan.total == 0L -> "Analisis, pelunasan hutang, dan usulan budget"
+        kesiapan.sisa < 0 -> "Kurang ${uang(-kesiapan.sisa)} $sampai"
+        else -> "Siapkan ${uang(kesiapan.total)} $sampai"
+    }
+    Baris("Rencana keuangan", teks, onRencana, Ikon.Sasaran, genting = kesiapan.sisa < 0 && kesiapan.total > 0) { IkonLanjut() }
 }
 
 /** Tabungan tidak punya batang, karena yang ditulis adalah uang yang harus disisihkan, bukan yang boleh dipakai. */

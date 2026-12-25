@@ -41,6 +41,7 @@ private val POLA = listOf(Triple(50, 30, 20), Triple(60, 20, 20), Triple(70, 20,
 fun LayarBudget(
     isi: IsiBudget,
     rataRata: RataRata?,
+    setoranHutang: Long,
     pratinjau: Jatah?,
     peringatan: String?,
     nama: Nama,
@@ -71,7 +72,7 @@ fun LayarBudget(
                 }
                 IsianAngka("Tgl gajian", isi.tanggalGajian, 2, modifier = Modifier.weight(1f)) { baru -> onUbah { it.copy(tanggalGajian = baru) } }
             }
-            if (isi.otomatis) Pembagian(isi.rencana, rataRata) { baru -> onUbah { it.copy(rencana = baru) } }
+            if (isi.otomatis) Pembagian(isi.rencana, rataRata, setoranHutang) { baru -> onUbah { it.copy(rencana = baru) } }
 
             val bisaOtomatis = isi.otomatis && rataRata != null && rataRata.kategori.isNotEmpty()
             SubJudul("Tagihan tetap") {
@@ -104,8 +105,8 @@ fun LayarBudget(
         }
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp)) {
             if (pratinjau != null) {
-                if (isi.otomatis) Rincian("Boleh dibelanjakan", uang(isi.rencana.belanja))
-                Rincian("Jatah hari ini jadi", uang(pratinjau.jatahHariIni))
+                if (isi.otomatis) RincianUang("Boleh dibelanjakan", isi.rencana.belanja)
+                RincianUang("Jatah hari ini jadi", pratinjau.jatahHariIni)
             }
             PesanGalat(tombol.pesan, Modifier.padding(bottom = 8.dp))
             // Rencana otomatis hanya usulan sampai tombol ini ditekan.
@@ -128,7 +129,7 @@ fun LayarBudget(
 /** Persentase kebutuhan, keinginan, dan tabungan, dengan rupiahnya langsung di bawah tiap kolom. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Pembagian(rencana: Rencana, rataRata: RataRata?, onUbah: (Rencana) -> Unit) {
+private fun Pembagian(rencana: Rencana, rataRata: RataRata?, setoranHutang: Long, onUbah: (Rencana) -> Unit) {
     SubJudul("Dibagi ke mana") {
         val persen = rencana.persen
         if (persen == 100) TeksRedup("Total 100%")
@@ -151,6 +152,9 @@ private fun Pembagian(rencana: Rencana, rataRata: RataRata?, onUbah: (Rencana) -
                 onUbah(rencana.copy(kebutuhan = a, keinginan = b, tabungan = c))
             }
         }
+    }
+    if (rencana.pemasukan > 0 && setoranHutang > rencana.nominal(KelompokKategori.TABUNGAN)) {
+        Peringatan("Hutang butuh ${uang(setoranHutang)} sebulan, lebih dari jatah tabungannya.")
     }
     if (rataRata != null && rencana.pemasukan > 0) {
         listOf(KelompokKategori.KEBUTUHAN, KelompokKategori.KEINGINAN).forEach { k ->

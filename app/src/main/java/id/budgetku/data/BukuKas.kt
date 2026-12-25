@@ -3,12 +3,15 @@ package id.budgetku.data
 import androidx.room3.withReadTransaction
 import androidx.room3.withWriteTransaction
 import id.budgetku.inti.Cicilan
+import id.budgetku.inti.GayaRencana
 import id.budgetku.inti.InputDitolak
 import id.budgetku.inti.Jatah
 import id.budgetku.inti.Kebiasaan
+import id.budgetku.inti.Kesiapan
 import id.budgetku.inti.Periode
 import id.budgetku.inti.Rencana
 import id.budgetku.inti.Rupiah
+import id.budgetku.inti.Tanggungan
 import id.budgetku.inti.tingkatAlert
 import id.budgetku.inti.tolakJika
 import id.budgetku.inti.wajibLebihDariNol
@@ -42,10 +45,30 @@ data class SetelanBudget(
     val perKategori: Map<Long, Long> = emptyMap(),
     /** null berarti [total] diisi sendiri, bukan dari persentase. */
     val rencana: Rencana? = null,
+    /** Gaya yang mengusulkan [rencana], supaya layar rencana dibuka lagi di gaya yang sama. */
+    val gaya: GayaRencana? = null,
 )
 
 /** Rata-rata sebulan dari [bulan] periode terakhir yang tercatat penuh. [bulan] 0 berarti belum ada. */
-data class RataRata(val bulan: Int, val pemasukan: Long, val kategori: List<Kebiasaan>)
+data class RataRata(val bulan: Int, val pemasukan: Long, val kategori: List<Kebiasaan>, val takTerduga: Long = 0)
+
+/** Semua yang dibutuhkan untuk menganalisis keuangan dan mengusulkan rencana. */
+data class BahanRencana(
+    val rata: RataRata,
+    /** Kebiasaan di [rata], ditambah tagihan tetap di budget yang belum pernah tercatat dibayar. */
+    val biasa: List<Kebiasaan>,
+    /** null berarti budget belum pernah diisi. */
+    val setelan: SetelanBudget?,
+    val kesiapan: Kesiapan,
+    /** Piutang tidak ikut, karena uangnya belum tentu datang. */
+    val hutang: List<Tanggungan>,
+) {
+    val pemasukan get() = setelan?.rencana?.pemasukan ?: rata.pemasukan
+    val danaAda get() = maxOf(0, kesiapan.sisa)
+
+    /** Bulan yang bisa dijadikan kebiasaan. 0 kalau sebulan lewat tanpa satu pun pengeluaran dicatat. */
+    val bulan get() = if (rata.kategori.isEmpty()) 0 else rata.bulan
+}
 
 /** Satu bagian dari rencana persentase dan yang sudah terpakai di periode ini. */
 data class PorsiRencana(val kelompok: KelompokKategori, val batas: Long, val terpakai: Long)
@@ -94,6 +117,7 @@ data class Ringkasan(
     val arus: Arus,
     /** Kosong berarti budgetnya tidak memakai rencana persentase. */
     val rencana: List<PorsiRencana>,
+    val kesiapan: Kesiapan,
 )
 
 /** Uang masuk dan keluar di satu rentang. Pindah uang dan hutang tidak ikut, sama seperti di laporan. */
@@ -359,11 +383,15 @@ class BukuKas(
         db.pengaturanDao().simpan(Pengaturan(KunciAtur.TANGGAL_GAJIAN, isi.tanggalGajian.toString()))
         val rencana = isi.rencana?.run { listOf(pemasukan, kebutuhan, keinginan, tabungan).joinToString(",") }.orEmpty()
         db.pengaturanDao().simpan(Pengaturan(KunciAtur.RENCANA, rencana))
+        db.pengaturanDao().simpan(Pengaturan(KunciAtur.GAYA_RENCANA, isi.gaya?.name.orEmpty()))
         log("Ubah", "budget")
     }
 
     /** null berarti budget belum pernah diisi. */
-    suspend fun setelanBudget(): SetelanBudget? = db.withReadTransaction { bacaBudget()?.second?.copy(rencana = bacaRencana()) }
+    suspend fun setelanBudget(): SetelanBudget? = db.withReadTransaction {
+        val gaya = db.pengaturanDao().ambil(KunciAtur.GAYA_RENCANA)
+        bacaBudget()?.second?.copy(rencana = bacaRencana(), gaya = GayaRencana.entries.find { it.name == gaya })
+    }
 
     private suspend fun bacaRencana(): Rencana? {
         val isi = db.pengaturanDao().ambil(KunciAtur.RENCANA).orEmpty().split(',').mapNotNull(String::toLongOrNull)
@@ -391,6 +419,38 @@ class BukuKas(
                     Kebiasaan(it.id, it.kelompokPasti, tetap = it.sifat == SifatKategori.TETAP, rata = total.total / penuh.size)
                 }
             },
+            takTerduga = db.transaksiDao().totalTakTerduga(awal, akhir) / penuh.size,
+        )
+    }
+
+    suspend fun bahanRencana(): BahanRencana = db.withReadTransaction {
+        val rata = rataRata()
+        val setelan = setelanBudget()
+        val tetap = db.kategoriDao().semua().filter { it.sifat == SifatKategori.TETAP }.associateBy { it.id }
+        val belumTercatat = setelan?.perKategori.orEmpty().filterKeys { id -> rata.kategori.none { it.kategoriId == id } }
+            .mapNotNull { (id, nominal) ->
+                tetap[id]?.takeIf { !it.diarsipkan }?.let { Kebiasaan(id, it.kelompokPasti, tetap = true, rata = nominal) }
+            }
+        val biasa = rata.kategori + belumTercatat
+        val periode = periode(hariIni)
+        val hutang = hitungTanggungan(periode)
+        BahanRencana(rata, biasa, setelan, hitungKesiapan(periode, setelan, biasa, tetap.keys, hutang), hutang)
+    }
+
+    /** Hutang di periode ini, tagihan tetap yang belum dibayar, dan sisa budget harian. Tanpa budget, dipakai kebiasaannya. */
+    private suspend fun hitungKesiapan(
+        periode: Periode, setelan: SetelanBudget?, biasa: List<Kebiasaan>, tetap: Set<Long>, hutang: List<Tanggungan>,
+    ): Kesiapan {
+        val batas = setelan?.perKategori ?: biasa.associate { it.kategoriId to it.rata }
+        val harian = setelan?.let { hitungJatah(periode, it).budgetHarian } ?: biasa.filter { !it.tetap }.sumOf { it.rata }
+        val terpakai = db.transaksiDao()
+            .totalPerKategori(JenisTransaksi.KELUAR, mulaiHitung(periode).toString(), periode.akhir.toString()).associate { it.id to it.total }
+        return Kesiapan(
+            sampai = periode.akhir,
+            hutang = hutang.sumOf { it.periodeIni },
+            tagihan = batas.filterKeys { it in tetap }.entries.sumOf { (id, nominal) -> maxOf(0, nominal - (terpakai[id] ?: 0)) },
+            belanja = maxOf(0, harian - terpakai.filterKeys { it !in tetap }.values.sum()),
+            uang = db.dompetDao().totalUang(),
         )
     }
 
@@ -587,6 +647,22 @@ class BukuKas(
             JadwalBerikut(h.hutang, LocalDate.parse(jadwal[ke].jatuhTempo), sisa[ke])
         }.sortedBy { it.tempo }
 
+    /** Hutang sendiri yang belum lunas, jatuh tempo terdekat lebih dulu. */
+    private suspend fun hitungTanggungan(periode: Periode): List<Tanggungan> {
+        val gajian = db.pengaturanDao().ambil(KunciAtur.TANGGAL_GAJIAN)?.toInt() ?: 1
+        return db.hutangDao().semua().filter { it.hutang.arah == ArahHutang.HUTANG && it.sisa > 0 }.map { h ->
+            val jadwal = db.hutangDao().jadwal(h.hutang.id)
+            val sisa = Cicilan.sisaTiapJadwal(jadwal.map { it.nominal }, h.dibayar)
+            Tanggungan(
+                hutangId = h.hutang.id,
+                jatuh = jadwal.mapIndexed { ke, j -> periode.bulanKe(LocalDate.parse(j.jatuhTempo), gajian) to sisa[ke] }
+                    .filter { it.second > 0 },
+                sudahSetor = db.transaksiDao().milikHutang(h.hutang.id)
+                    .any { it.jenis == jenisBayar(ArahHutang.HUTANG) && it.tanggalLokal >= periode.awal.toString() },
+            )
+        }.sortedBy { it.jatuh.first().first }
+    }
+
     suspend fun pengingatHariIni(): List<JadwalBerikut> = jadwalBerikut().filter { Cicilan.perluDiingatkan(hariIni, it.tempo) }
 
     private fun jenisUangAwal(arah: ArahHutang) =
@@ -622,6 +698,7 @@ class BukuKas(
             perluBackup = sejak != null && sejak.plusDays(JARAK_BACKUP) < hariIni,
             arus = arus(listOf(periode(hariIni))).single(),
             rencana = budget?.let { (p, _) -> porsiRencana(p) }.orEmpty(),
+            kesiapan = bahanRencana().kesiapan,
         )
     }
 

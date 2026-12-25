@@ -29,6 +29,7 @@ object Ikon {
     val Kamera = garis("M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4zM8.5 13a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0")
     val Galeri = garis("M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 3-3 5 5M14.5 9h.01")
     val Awas = garis("M12 4l9 15.5H3zM12 10v4M12 16.8h.01")
+    val Centang = garis("M5 12.5l4.5 4.5L19 7.5")
     val UangMasuk = garis("M17 7 7 17M7 9v8h8")
     val UangKeluar = garis("M7 17 17 7M9 7h8v8")
     val Pindah = garis("M4 8.5h15M15 4.5l4 4-4 4M20 15.5H5M9 11.5l-4 4 4 4")

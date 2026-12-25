@@ -7,9 +7,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import id.budgetku.data.JenisTransaksi.KELUAR
 import id.budgetku.data.JenisTransaksi.MASUK
 import id.budgetku.data.JenisTransaksi.MUTASI
+import id.budgetku.inti.GayaRencana
 import id.budgetku.inti.InputDitolak
 import id.budgetku.inti.Kebiasaan
+import id.budgetku.inti.Kesiapan
 import id.budgetku.inti.Rencana
+import id.budgetku.inti.Tanggungan
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -206,6 +209,51 @@ class BukuKasTest {
 
         db.pengaturanDao().simpan(Pengaturan(KunciAtur.MULAI_PAKAI, "2027-02-02"))
         assertEquals("bulan pertama belum penuh", RataRata(0, 0, emptyList()), buku.rataRata())
+    }
+
+    @Test
+    fun kesiapanMenghitungHutangTagihanDanBelanja() = runBlocking {
+        val akhir = LocalDate.of(2026, 12, 31)
+        assertEquals(Kesiapan(akhir, 0, 0, 0, uang = 2_550_000), buku.bahanRencana().kesiapan)
+        assertEquals("sebulan tanpa catatan bukan kebiasaan", 0, buku.bahanRencana().bulan)
+
+        buku.simpanBudget(
+            SetelanBudget(4_000_000, 1, perKategori = mapOf(sewa to 1_500_000), rencana = Rencana(5_000_000), gaya = GayaRencana.AGRESIF)
+        )
+        val raka = buku.catatHutang(HutangBaru(ArahHutang.HUTANG, "Raka", 600_000, null, LocalDate.of(2026, 12, 20), kali = 3))
+        buku.catatHutang(HutangBaru(ArahHutang.PIUTANG, "Sinta", 900_000, null, LocalDate.of(2026, 12, 20)))
+        keluar(400_000)
+        val bahan = buku.bahanRencana()
+        assertEquals(Kesiapan(akhir, hutang = 200_000, tagihan = 1_500_000, belanja = 2_100_000, uang = 2_150_000), bahan.kesiapan)
+        assertEquals(-1_650_000L, bahan.kesiapan.sisa)
+        assertEquals(0L, bahan.danaAda)
+        assertEquals(listOf(Tanggungan(raka, listOf(0 to 200_000L, 1 to 200_000L, 2 to 200_000L))), bahan.hutang)
+        assertEquals("sewa di budget ikut walau belum tercatat", listOf(Kebiasaan(sewa, KelompokKategori.KEBUTUHAN, true, 1_500_000)), bahan.biasa)
+        assertEquals(5_000_000L to GayaRencana.AGRESIF, bahan.pemasukan to bahan.setelan?.gaya)
+
+        keluar(1_500_000, sewa)
+        buku.bayarHutang(raka, 200_000, bank)
+        val lunasBulanIni = buku.bahanRencana()
+        assertEquals(Kesiapan(akhir, hutang = 0, tagihan = 0, belanja = 2_100_000, uang = 450_000), lunasBulanIni.kesiapan)
+        assertEquals(lunasBulanIni.kesiapan, buku.ringkasan().kesiapan)
+        assertEquals(listOf(Tanggungan(raka, listOf(1 to 200_000L, 2 to 200_000L), sudahSetor = true)), lunasBulanIni.hutang)
+        assertEquals(200_000L, lunasBulanIni.hutang.single().setoran)
+
+        buku.simpanBudget(SetelanBudget(3_000_000, 1))
+        assertNull("budget yang diisi sendiri tidak punya gaya", buku.setelanBudget()?.gaya)
+    }
+
+    @Test
+    fun takTerdugaDirataRata() = runBlocking {
+        suspend fun catat(nominal: Long, bulan: Int, mendadak: Boolean) = buku.catat(
+            Catatan(KELUAR, nominal, bank, LocalDate.of(2026, bulan, 3), kategoriId = makan, takTerduga = mendadak)
+        )
+        kini = kini.plusMonths(2) // Februari: November, Desember, lalu Januari yang tanpa kejadian.
+        catat(150_000, 11, true)
+        catat(999_000, 11, false)
+        catat(450_000, 12, true)
+        assertEquals(3, buku.rataRata().bulan)
+        assertEquals("contoh di PRD", 200_000L, buku.rataRata().takTerduga)
     }
 
     @Test

@@ -10,6 +10,7 @@ import id.budgetku.data.Kategori
 import id.budgetku.data.LogAktivitas
 import id.budgetku.data.TingkatAlert
 import id.budgetku.data.Transaksi
+import id.budgetku.inti.GayaRencana
 import id.budgetku.inti.Periode
 import id.budgetku.inti.Rupiah
 import java.time.LocalDate
@@ -151,6 +152,36 @@ fun judulHutang(hutang: Hutang): String =
 
 fun judulPengingat(hutang: Hutang): String =
     if (hutang.arah == ArahHutang.HUTANG) "Bayar ke ${hutang.pihak}" else "Tagih ${hutang.pihak}"
+
+val GayaRencana.teks: String
+    get() = when (this) {
+        GayaRencana.KONSERVATIF -> "Konservatif"
+        GayaRencana.MODERAT -> "Moderat"
+        GayaRencana.AGRESIF -> "Agresif"
+    }
+
+/** Kalimat soal hutang hanya ditulis kalau memang ada hutangnya. */
+fun GayaRencana.keterangan(adaHutang: Boolean): String {
+    val (belanja, hutang) = when (this) {
+        GayaRencana.KONSERVATIF -> "Belanja hampir seperti biasa." to "Hutang dibayar sesuai jadwal."
+        GayaRencana.MODERAT -> "Belanja sedikit dihemat." to "Separuh sisa uang dipakai mempercepat hutang."
+        GayaRencana.AGRESIF -> "Keinginan dipangkas paling banyak." to "Hampir semua sisa uang dipakai melunasi hutang."
+    }
+    return listOfNotNull(belanja, hutang.takeIf { adaHutang }, "Target dana darurat $bulanDarurat bulan kebutuhan.").joinToString(" ")
+}
+
+/** "14 bulan" menjadi "1 tahun 2 bulan". */
+fun lamaBulan(bulan: Int): String = listOfNotNull(
+    "${bulan / 12} tahun".takeIf { bulan >= 12 },
+    "${bulan % 12} bulan".takeIf { bulan % 12 > 0 || bulan < 12 },
+).joinToString(" ")
+
+/** Contoh: "Bulan pertama Rp200.000, lunas dalam 3 bulan, 2 bulan lebih cepat". */
+fun rincianLunas(setoran: Long, jadwal: Int, lunas: Int?): String = listOfNotNull(
+    "Bulan pertama ${Rupiah.tulis(setoran)}",
+    lunas?.let { "lunas dalam ${lamaBulan(it)}" } ?: "belum bisa lunas dengan rencana ini",
+    lunas?.takeIf { it < jadwal }?.let { "${lamaBulan(jadwal - it)} lebih cepat" },
+).joinToString(", ")
 
 /** Contoh: "Jatah hari ini sudah 83% terpakai" atau "Jatah hari ini lewat Rp5.000". */
 val AlertBudget.kalimat: String

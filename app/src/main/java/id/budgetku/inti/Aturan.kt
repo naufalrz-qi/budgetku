@@ -132,6 +132,10 @@ data class Periode(val awal: LocalDate, val akhir: LocalDate) {
     /** Hari pertama yang dihitung: [mulaiPakai] kalau aplikasi baru dipakai di tengah periode ini, selain itu [awal]. */
     fun sejak(mulaiPakai: LocalDate?): LocalDate = if (mulaiPakai != null && mulaiPakai in awal..akhir) mulaiPakai else awal
 
+    /** Berapa periode dari periode ini ke periode yang memuat [hari]. 0 berarti di periode ini atau sudah lewat. */
+    fun bulanKe(hari: LocalDate, tanggalGajian: Int): Int =
+        ChronoUnit.MONTHS.between(YearMonth.from(awal), YearMonth.from(yangMemuat(hari, tanggalGajian).awal)).toInt().coerceAtLeast(0)
+
     /** Bagian [nominal] untuk hari-hari dari [sejak] sampai akhir periode. */
     fun porsi(nominal: Long, sejak: LocalDate): Long = nominal * sisaHari(sejak) / sisaHari(awal)
 
@@ -224,14 +228,12 @@ data class Rencana(val pemasukan: Long, val kebutuhan: Int = 50, val keinginan: 
         val (tetap, harian) = isi.partition { it.tetap }
         val ruang = maxOf(0, nominal(kelompok) - tetap.sumOf { it.rata })
         val kecilkan = minOf(1.0, ruang.toDouble() / maxOf(1, harian.sumOf { it.rata }))
-        tetap.map { it.kategoriId to (it.rata + SERIBU - 1) / SERIBU * SERIBU } +
-            harian.map { it.kategoriId to (it.rata * kecilkan).toLong() / SERIBU * SERIBU }
+        tetap.map { it.kategoriId to ribuanKeAtas(it.rata) } +
+            harian.map { it.kategoriId to (it.rata * kecilkan).toLong() / 1_000 * 1_000 }
     }.toMap()
-
-    private companion object {
-        const val SERIBU = 1_000
-    }
 }
+
+fun ribuanKeAtas(nominal: Long): Long = (nominal + 999) / 1_000 * 1_000
 
 /** null berarti aman. Kategori tetap hanya punya merah, karena sewa yang dibayar pas 100% itu normal. */
 fun tingkatAlert(terpakai: Long, batas: Long, ambangPersen: Int, kategoriTetap: Boolean = false): TingkatAlert? = when {

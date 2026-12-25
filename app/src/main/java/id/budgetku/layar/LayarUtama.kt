@@ -192,7 +192,8 @@ private fun Halaman(
                 nama = nama,
                 onSensor = utama::aturSensor,
                 onPengaturan = { utama.buka(Tempat.Pengaturan) },
-                onBudget = budget::buka,
+                onBudget = { budget.buka() },
+                onRencana = { utama.buka(Tempat.Rencana) },
                 onHutang = { utama.buka(Tempat.RincianHutang(it)) },
                 onBayar = utama::bayar,
                 onBackup = backup::buka,
@@ -282,6 +283,7 @@ private fun Halaman(
             LayarBudget(
                 isi = budget.isi ?: return,
                 rataRata = budget.rataRata,
+                setoranHutang = budget.setoranHutang,
                 pratinjau = budget.pratinjau,
                 peringatan = budget.peringatan,
                 nama = nama,
@@ -293,6 +295,13 @@ private fun Halaman(
                 onKembali = utama::kembali,
             )
         }
+        Tempat.Rencana -> LayarRencana(
+            bahan = utama.bahanRencana.collectAsStateWithLifecycle().value ?: return,
+            nama = nama,
+            onHutang = { utama.buka(Tempat.RincianHutang(it)) },
+            onPakai = budget::buka,
+            onKembali = utama::kembali,
+        )
         Tempat.Backup -> {
             val tombol by backup.tombol.keadaan.collectAsStateWithLifecycle()
             val ringkasan by utama.ringkasan.collectAsStateWithLifecycle()
@@ -316,7 +325,7 @@ private fun Halaman(
                 budget = setelan,
                 backupTerakhir = ringkasan?.backupTerakhir,
                 onKembali = utama::kembali,
-                onBudget = budget::buka,
+                onBudget = { budget.buka() },
                 onKategori = { utama.buka(Tempat.Kategori) },
                 onSensor = utama::aturSensor,
                 onBackup = backup::buka,

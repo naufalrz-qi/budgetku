@@ -9,6 +9,7 @@ import id.budgetku.data.JenisTransaksi
 import id.budgetku.data.Kategori
 import id.budgetku.data.TotalKategori
 import id.budgetku.data.Transaksi
+import id.budgetku.inti.GayaRencana
 import id.budgetku.inti.InputDitolak
 import id.budgetku.inti.Periode
 import java.time.LocalDate
@@ -126,6 +127,15 @@ class TeksTest {
         assertEquals(listOf("jatuh tempo hari ini", "jatuh tempo besok", "3 hari lagi", "telat 2 hari"), listOf(0L, 1L, 3L, -2L).map {
             tempo(LocalDate.of(2026, 12, 5).plusDays(it), LocalDate.of(2026, 12, 5))
         })
+    }
+
+    @Test
+    fun `kalimat di layar rencana`() {
+        assertEquals("Bulan pertama Rp200.000, lunas dalam 3 bulan, 2 bulan lebih cepat", rincianLunas(200_000, jadwal = 5, lunas = 3))
+        assertEquals("Bulan pertama Rp200.000, lunas dalam 1 tahun 2 bulan", rincianLunas(200_000, jadwal = 14, lunas = 14))
+        assertEquals("Bulan pertama Rp0, belum bisa lunas dengan rencana ini", rincianLunas(0, jadwal = 5, lunas = null))
+        assertEquals(listOf("1 bulan", "1 tahun", "2 tahun 1 bulan"), listOf(1, 12, 25).map(::lamaBulan))
+        assertFalse("hutang" in GayaRencana.entries.joinToString { it.keterangan(adaHutang = false) }.lowercase())
     }
 }
 

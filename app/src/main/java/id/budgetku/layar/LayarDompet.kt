@@ -123,7 +123,7 @@ fun LembarDompet(
 @Composable
 fun LembarCocokkan(dompet: SaldoDompet, tombol: KeadaanTombol, onBerubah: () -> Unit, onSimpan: (saldoAsli: Long?) -> Unit) {
     var asli by rememberSaveable { mutableStateOf<Long?>(null) }
-    Rincian("Saldo di aplikasi", uang(dompet.saldo))
+    RincianUang("Saldo di aplikasi", dompet.saldo)
     IsianUang("Saldo asli sekarang", asli, Modifier.padding(top = 8.dp)) { asli = it; onBerubah() }
     val selisih = asli?.let { it - dompet.saldo }
     TeksRedup(

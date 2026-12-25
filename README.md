@@ -6,12 +6,12 @@ Aplikasi pencatat uang pribadi untuk Android, oleh Arunika Solutions. Semua data
 
 Dulu bernama Budgetku. Nama itu masih dipakai di dalam kode dan di akhiran file backup, supaya data dan backup lama tetap terbaca.
 
-Status: **semua fitur versi 1.1 sudah ada**, tinggal diuji di HP.
+Status: **semua fitur versi 1.1 sudah ada**, ditambah rencana keuangan yang belum dirilis. Tinggal diuji di HP.
 
 - **Catat** pengeluaran, pemasukan, dan pindah uang dengan keypad kalkulator, catatan, dan foto nota. Butuh hitungan panjang? Buka kalkulator lengkapnya: kurung, persen, koma, dan riwayat
 - **Dompet** dengan saldo otomatis, dan cocokkan saldo kalau angkanya beda dengan uang aslinya
 - **Budget** sebulan yang dibagi jadi jatah per hari, dengan peringatan sebelum lewat
-- **Rencana otomatis** dari pemasukan, dengan persentase kebutuhan, keinginan, dan tabungan yang bisa kamu atur
+- **Rencana keuangan** konservatif, moderat, atau agresif: berapa uang yang harus siap sampai gajian, analisis kondisi keuangan, kapan tiap hutang lunas, target dana darurat, dan belanja mana yang perlu dikurangi. Usulannya masih bisa diatur sebelum diterapkan jadi budget
 - **Hutang dan pinjaman**, sekali bayar atau dicicil, dengan pengingat sekitar pukul 09.00
 - **Laporan** per hari, minggu, bulan, atau rentang tanggal, dengan grafik masuk dan keluar, belanja harian dibanding jatah, serta diagram lingkaran porsi tiap kategori
 - **Backup** jadi satu file terkunci password, dan pulihkan di HP baru
@@ -50,7 +50,7 @@ Buka tab **Terminal** di Android Studio.
 .\gradlew connectedDebugAndroidTest
 ```
 
-Perintah pertama berjalan di komputer dan menguji aturan PIN, kalkulator, periode, jatah, cicilan, kunci file backup, kunci tombol simpan, dan teks di layar. Perintah kedua butuh HP tersambung dan menguji database: saldo, mutasi, budget, hutang, laporan, serta backup dan pulihkan. Di dalamnya ada simulasi empat bulan pemakaian acak yang tiap harinya dicocokkan dengan hitungan terpisah.
+Perintah pertama berjalan di komputer dan menguji aturan PIN, kalkulator, periode, jatah, rencana keuangan, cicilan, kunci file backup, kunci tombol simpan, dan teks di layar. Perintah kedua butuh HP tersambung dan menguji database: saldo, mutasi, budget, hutang, laporan, serta backup dan pulihkan. Di dalamnya ada simulasi empat bulan pemakaian acak yang tiap harinya dicocokkan dengan hitungan terpisah.
 
 ## Menyimpan ke Git
 
@@ -91,7 +91,7 @@ Versi uji dan versi asli terpisah, jadi datanya tidak ikut pindah sendiri. Buat 
 
 | Folder | Isi |
 | --- | --- |
-| `app/src/main/java/id/budgetku/inti` | Aturan yang tidak butuh Android: PIN, hash, format rupiah, kalkulator, periode, jatah, rencana persentase, cicilan, kunci file backup |
+| `app/src/main/java/id/budgetku/inti` | Aturan yang tidak butuh Android: PIN, hash, format rupiah, kalkulator, periode, jatah, rencana keuangan, cicilan, kunci file backup |
 | `app/src/main/java/id/budgetku/data` | Tabel, query, data awal, foto nota, backup, dan `BukuKas`: satu-satunya pintu untuk mengubah data |
 | `app/src/main/java/id/budgetku/layar` | Tampilan dan logika tiap layar |
 | `app/src/test` | Test yang berjalan di komputer |
@@ -108,6 +108,7 @@ Versi uji dan versi asli terpisah, jadi datanya tidak ikut pindah sendiri. Buat 
 - [ ] Aplikasi terkunci lagi setelah 1 menit ditinggal
 - [ ] Mencatat satu pengeluaran selesai dalam 10 detik
 - [ ] Foto nota dari kamera dan galeri tersimpan, dan tulisannya terbaca
+- [ ] Rencana keuangan menampilkan angka yang masuk akal, dan setelah diterapkan budget di Beranda ikut berubah
 - [ ] Pengingat hutang muncul sekitar pukul 09.00, dan membuka hutangnya saat diketuk
 - [ ] Backup ke Google Drive atau laptop bisa dipulihkan lagi
 - [ ] Versi asli terpasang di HP, bisa dibuka, dan dimulai dari kosong

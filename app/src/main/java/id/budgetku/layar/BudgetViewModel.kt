@@ -8,9 +8,11 @@ import androidx.lifecycle.viewModelScope
 import id.budgetku.data.BukuKas
 import id.budgetku.data.RataRata
 import id.budgetku.data.SetelanBudget
+import id.budgetku.inti.GayaRencana
 import id.budgetku.inti.InputDitolak
 import id.budgetku.inti.Jatah
 import id.budgetku.inti.Rencana
+import id.budgetku.inti.UsulanRencana
 import id.budgetku.inti.tolakJika
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -27,6 +29,8 @@ data class IsiBudget(
     val pakaiJatahTetap: Boolean = false,
     val jatahTetap: Long? = null,
     val ambangPersen: Int? = 80,
+    /** Gaya yang mengusulkan isian ini. null berarti diisi dari awal oleh pengguna. */
+    val gaya: GayaRencana? = null,
 )
 
 class BudgetViewModel(private val buku: BukuKas, private val utama: UtamaViewModel) : ViewModel() {
@@ -42,6 +46,10 @@ class BudgetViewModel(private val buku: BukuKas, private val utama: UtamaViewMod
     var rataRata by mutableStateOf<RataRata?>(null)
         private set
 
+    /** Setoran semua hutang sebulan, supaya persen tabungan tidak diatur di bawahnya. */
+    var setoranHutang by mutableStateOf(0L)
+        private set
+
     /** Terisi berarti menunggu persetujuan pengguna sebelum disimpan. */
     var peringatan by mutableStateOf<String?>(null)
         private set
@@ -49,16 +57,19 @@ class BudgetViewModel(private val buku: BukuKas, private val utama: UtamaViewMod
     val tombol = TombolSimpan(viewModelScope)
     private var menghitung: Job? = null
 
-    fun buka() {
+    /** @param usulan mengisi formulirnya. Budgetnya baru berubah setelah disimpan, jadi masih bisa disesuaikan dulu. */
+    fun buka(usulan: UsulanRencana? = null) {
         tombol.siapkan()
         isi = null
         pratinjau = null
         utama.buka(Tempat.Budget)
         viewModelScope.launch {
-            val rata = buku.rataRata()
+            val bahan = buku.bahanRencana()
+            val rata = bahan.rata
             rataRata = rata
-            val lama = buku.setelanBudget()
-            isi = if (lama == null) IsiBudget(rencana = Rencana(rata.pemasukan)) else IsiBudget(
+            setoranHutang = bahan.hutang.sumOf { it.setoran }
+            val lama = bahan.setelan
+            val awal = if (lama == null) IsiBudget(rencana = Rencana(rata.pemasukan)) else IsiBudget(
                 pertama = false,
                 otomatis = lama.rencana != null,
                 rencana = lama.rencana ?: Rencana(rata.pemasukan),
@@ -68,7 +79,10 @@ class BudgetViewModel(private val buku: BukuKas, private val utama: UtamaViewMod
                 pakaiJatahTetap = lama.jatahTetap > 0,
                 jatahTetap = lama.jatahTetap.takeIf { it > 0 },
                 ambangPersen = lama.ambangPersen,
+                gaya = lama.gaya,
             )
+            isi = if (usulan == null) awal
+            else awal.copy(otomatis = true, rencana = usulan.rencana, perKategori = usulan.perKategori, gaya = usulan.gaya)
             hitungPratinjau()
         }
     }
@@ -112,6 +126,7 @@ class BudgetViewModel(private val buku: BukuKas, private val utama: UtamaViewMod
         return SetelanBudget(
             total = total,
             rencana = isi.rencana.takeIf { isi.otomatis },
+            gaya = isi.gaya.takeIf { isi.otomatis },
             tanggalGajian = isi.tanggalGajian!!,
             ambangPersen = isi.ambangPersen!!,
             jatahTetap = if (isi.pakaiJatahTetap) isi.jatahTetap!! else 0,

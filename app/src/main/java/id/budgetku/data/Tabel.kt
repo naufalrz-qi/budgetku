@@ -174,6 +174,9 @@ object KunciAtur {
     /** Pemasukan sebulan dan persen kebutuhan, keinginan, tabungan, misalnya "5000000,50,30,20". Kosong berarti budget diisi sendiri. */
     const val RENCANA = "rencana"
 
+    /** Nama GayaRencana yang terakhir diterapkan. Kosong berarti belum pernah. */
+    const val GAYA_RENCANA = "gaya_rencana"
+
     /** Tanggal lokal saat aplikasi pertama kali dibuka. Dipakai untuk memotong budget periode pertama. */
     const val MULAI_PAKAI = "mulai_pakai"
 
