@@ -6,7 +6,7 @@ Aplikasi pencatat uang pribadi untuk Android, oleh Arunika Solutions. Semua data
 
 Dulu bernama Budgetku. Nama itu masih dipakai di dalam kode dan di akhiran file backup, supaya data dan backup lama tetap terbaca.
 
-Status: **semua fitur versi 1.2 sudah ada**, tinggal diuji di HP.
+Status: **semua fitur versi 1.3 sudah ada**, tinggal diuji di HP.
 
 - **Catat** pengeluaran, pemasukan, dan pindah uang dengan keypad kalkulator, catatan, dan foto nota. Butuh hitungan panjang? Buka kalkulator lengkapnya: kurung, persen, koma, dan riwayat
 - **Dompet** dengan saldo otomatis, dan cocokkan saldo kalau angkanya beda dengan uang aslinya
