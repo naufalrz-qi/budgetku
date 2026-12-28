@@ -89,8 +89,13 @@ data class UsulanRencana(
     val daruratPenuh: Int?,
 )
 
+/** Letak [nilai] di batang yang ujungnya [puncak], dengan tanda di [batas]. */
+data class Ukuran(val nilai: Long, val batas: Long, val puncak: Long = 100)
+
 /** Satu hasil analisis. [tingkat] null berarti sehat, atau hanya keterangan kalau [info]. */
-data class Temuan(val judul: String, val isi: String, val tingkat: TingkatAlert? = null, val info: Boolean = false)
+data class Temuan(
+    val judul: String, val isi: String, val tingkat: TingkatAlert? = null, val info: Boolean = false, val ukuran: Ukuran? = null,
+)
 
 object Perencana {
     const val BULAN_MAKS = 360
@@ -101,6 +106,7 @@ object Perencana {
     private const val KEINGINAN_WAJAR = 30
     private const val PAS_PASAN = 90
     private const val BULAN_AMAN = 3
+    private const val BULAN_CUKUP = 6
     private const val BULAN_TAK_TERDUGA = 3
 
     /**
@@ -199,12 +205,13 @@ object Perencana {
             if (bulan == 0) null else (biasa.sumOf { it.rata } + setoran).let { keluar ->
                 val nama = if (setoran > 0) "Belanja dan hutang" else "Belanja"
                 val isi = "$nama ${Rupiah.tulis(keluar)} sebulan"
+                val ukuran = Ukuran(persen(keluar), batas = 100)
                 when {
                     keluar > pemasukan ->
-                        Temuan("Arus uang", "$isi, lebih ${Rupiah.tulis(keluar - pemasukan)} dari pemasukan.", TingkatAlert.MERAH)
+                        Temuan("Arus uang", "$isi, lebih ${Rupiah.tulis(keluar - pemasukan)} dari pemasukan.", TingkatAlert.MERAH, ukuran = ukuran)
                     persen(keluar) >= PAS_PASAN ->
-                        Temuan("Arus uang", "$isi, hampir menghabiskan pemasukan.", TingkatAlert.KUNING)
-                    else -> Temuan("Arus uang", "$isi, ${persen(keluar)}% dari pemasukan.")
+                        Temuan("Arus uang", "$isi, hampir menghabiskan pemasukan.", TingkatAlert.KUNING, ukuran = ukuran)
+                    else -> Temuan("Arus uang", "$isi, ${persen(keluar)}% dari pemasukan.", ukuran = ukuran)
                 }
             },
             if (setoran == 0L) null else Temuan(
@@ -215,6 +222,7 @@ object Perencana {
                     persen(setoran) > HUTANG_AMAN -> TingkatAlert.KUNING
                     else -> null
                 },
+                ukuran = Ukuran(persen(setoran), HUTANG_AMAN.toLong()),
             ),
             biasa.filter { it.kelompok != KEINGINAN }.sumOf { it.rata }.takeIf { it > 0 && bulan > 0 }?.let { kebutuhan ->
                 val persepuluh = danaAda * 10 / kebutuhan
@@ -223,10 +231,14 @@ object Perencana {
                     if (persepuluh == 0L) "Uangmu pas-pasan sampai gajian. Umumnya punya cadangan 3 sampai 6 bulan kebutuhan."
                     else "Uang yang tidak terpakai cukup untuk ${persepuluh / 10},${persepuluh % 10} bulan kebutuhan. Umumnya 3 sampai 6 bulan.",
                     if (persepuluh < BULAN_AMAN * 10) TingkatAlert.KUNING else null,
+                    ukuran = Ukuran(persepuluh, batas = BULAN_AMAN * 10L, puncak = BULAN_CUKUP * 10L),
                 )
             },
             persen(biasa.filter { it.kelompok == KEINGINAN }.sumOf { it.rata }).takeIf { it > KEINGINAN_WAJAR }?.let {
-                Temuan("Keinginan", "Memakai $it% pemasukan. Umumnya paling banyak $KEINGINAN_WAJAR%.", TingkatAlert.KUNING)
+                Temuan(
+                    "Keinginan", "Memakai $it% pemasukan. Umumnya paling banyak $KEINGINAN_WAJAR%.", TingkatAlert.KUNING,
+                    ukuran = Ukuran(it, KEINGINAN_WAJAR.toLong()),
+                )
             },
             budget?.takeIf { it + setoran > pemasukan }?.let {
                 val hutangnya = if (setoran > 0) " ditambah hutang ${Rupiah.tulis(setoran)}" else ""

@@ -1,5 +1,6 @@
 package id.budgetku.layar
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,21 +9,29 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import id.budgetku.data.Laporan
+import id.budgetku.data.Pantauan
 import id.budgetku.data.SaldoDompet
 import id.budgetku.data.TotalKategori
 import id.budgetku.inti.Periode
@@ -32,10 +41,18 @@ import java.time.temporal.ChronoUnit
 /** Lebih dari ini batangnya terlalu tipis untuk ditekan, jadi grafiknya tidak ditampilkan. */
 private const val HARI_GRAFIK_MAKS = 62
 
+/** Kategori yang berubahnya sedikit tidak ikut, supaya yang penting tidak tenggelam. */
+private const val BEDA_MAKS = 6
+
+enum class TabLaporan(val teks: String) { UANG("Uang"), HUTANG("Hutang"), ANALISIS("Analisis") }
+
+/** Pilihan rentang dan dompet hanya untuk tab Uang. Tab Hutang dan Analisis selalu tentang hari ini. */
 @Composable
 fun LayarLaporan(
     pilihan: PilihanLaporan,
     hasil: HasilLaporan?,
+    /** null berarti masih memuat. */
+    pantauan: Pantauan?,
     dompet: List<SaldoDompet>,
     onRentang: (Rentang) -> Unit,
     onMundur: () -> Unit,
@@ -43,10 +60,40 @@ fun LayarLaporan(
     onAwal: (LocalDate) -> Unit,
     onAkhir: (LocalDate) -> Unit,
     onDompet: (Long?) -> Unit,
+    onKategori: (id: Long, rentang: Periode, dompetId: Long?) -> Unit,
+    onHutang: (Long) -> Unit,
+    onRencana: () -> Unit,
 ) {
+    var tab by rememberSaveable { mutableStateOf(TabLaporan.UANG) }
     Column(Modifier.fillMaxSize()) {
         BarJudul("Laporan")
-        Segmen(Rentang.entries.map { it to it.teks }, pilihan.rentang, onRentang, Modifier.padding(horizontal = 20.dp))
+        PrimaryTabRow(tab.ordinal) {
+            TabLaporan.entries.forEach { t ->
+                Tab(
+                    t == tab, onClick = { tab = t }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = { TeksPas(t.teks, LocalContentColor.current, gaya = MaterialTheme.typography.titleSmall) },
+                )
+            }
+        }
+        if (tab != TabLaporan.UANG) {
+            // Tiap tab punya posisi gulir sendiri.
+            key(tab) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+                ) {
+                    when {
+                        pantauan == null -> Unit
+                        tab == TabLaporan.HUTANG -> TabHutang(pantauan, onHutang)
+                        else -> TabAnalisis(pantauan, onRencana)
+                    }
+                }
+            }
+            return@Column
+        }
+        Segmen(
+            Rentang.entries.map { it to it.teks }, pilihan.rentang, onRentang, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+        )
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 if (pilihan.rentang == Rentang.TANGGAL) PilihanTanggal(pilihan, onAwal, onAkhir)
@@ -60,7 +107,7 @@ fun LayarLaporan(
                 PesanGalat(hasil?.pesan, Modifier.padding(20.dp))
             }
             hasil?.laporan?.let { laporan ->
-                item { Column(Modifier.padding(horizontal = 20.dp)) { IsiLaporan(hasil, laporan, dompet) } }
+                item { Column(Modifier.padding(horizontal = 20.dp)) { IsiLaporan(hasil, laporan, dompet, onKategori) } }
             }
         }
     }
@@ -90,9 +137,14 @@ private fun PilihanTanggal(pilihan: PilihanLaporan, onAwal: (LocalDate) -> Unit,
 }
 
 @Composable
-private fun IsiLaporan(hasil: HasilLaporan, laporan: Laporan, dompet: List<SaldoDompet>) {
+private fun IsiLaporan(
+    hasil: HasilLaporan, laporan: Laporan, dompet: List<SaldoDompet>, onKategori: (id: Long, rentang: Periode, dompetId: Long?) -> Unit,
+) {
     Column(Modifier.padding(top = 12.dp)) { AngkaBesar("Selisih", laporan.selisih) }
     KartuArus(laporan.masuk, laporan.keluar, Modifier.padding(top = 14.dp))
+    hasil.lalu?.let {
+        TeksRedup("Keluar ${sensor(bandingkan(laporan.keluar, it.laporan.keluar, it.rentang))}.", Modifier.padding(top = 10.dp))
+    }
     val diluar = listOfNotNull(
         if (laporan.mutasi > 0) "pindah uang ${uang(laporan.mutasi)}" else null,
         if (laporan.hutangMasuk > 0) "uang hutang masuk ${uang(laporan.hutangMasuk)}" else null,
@@ -111,11 +163,33 @@ private fun IsiLaporan(hasil: HasilLaporan, laporan: Laporan, dompet: List<Saldo
 
     val hari = ChronoUnit.DAYS.between(hasil.awal, hasil.akhir).toInt() + 1
     if (hari in 2..HARI_GRAFIK_MAKS && laporan.keluarPerHari.isNotEmpty()) {
+        val rentang = Periode(hasil.awal, hasil.akhir)
+        val hariIni = LocalDate.now()
         SubJudul("Belanja harian")
         GrafikHarian(hasil.awal, hari, laporan.keluarPerHari, hasil.jatahRata)
+        if (hari > 7) {
+            SubJudul("Kalender belanja")
+            KalenderBelanja(rentang, laporan.keluarPerHari, hariIni)
+        }
+        SubJudul("Belanja menumpuk")
+        GrafikMenumpuk(
+            rentang,
+            kini = menumpuk(laporan.keluarPerHari, hasil.awal, (rentang.sisaHari(hasil.awal) - maxOf(0, rentang.sisaHari(hariIni) - 1)).coerceAtLeast(1)),
+            lalu = hasil.lalu?.let { l -> menumpuk(l.keluarPerHari, l.penuh.awal, l.penuh.sisaHari(l.penuh.awal)) }.orEmpty(),
+            budget = hasil.jatahTotal,
+        )
     }
-    DaftarKategori("Pengeluaran", laporan.keluarPerKategori, laporan.keluar, hasil.batas)
-    DaftarKategori("Pemasukan", laporan.masukPerKategori, laporan.masuk, emptyMap())
+    // Rentang dan dompetnya ikut dibawa, supaya isinya sama dengan angka yang diketuk.
+    val buka = { id: Long -> onKategori(id, Periode(hasil.awal, hasil.akhir), hasil.pilihan.dompetId) }
+    DaftarKategori("Pengeluaran", laporan.keluarPerKategori, laporan.keluar, hasil.batas, buka)
+    hasil.lalu?.let { l ->
+        val beda = bedaKategori(laporan.keluarPerKategori, l.laporan.keluarPerKategori).take(BEDA_MAKS)
+        if (beda.isNotEmpty()) {
+            SubJudul("Naik turun dari ${namaRentang(l.rentang)}")
+            GrafikBeda(beda)
+        }
+    }
+    DaftarKategori("Pemasukan", laporan.masukPerKategori, laporan.masuk, emptyMap(), buka)
     if (hasil.pilihan.dompetId == null && dompet.size > 1) {
         SubJudul("Per dompet")
         laporan.perDompet.forEach { d -> Baris(d.nama, "Masuk ${uang(d.masuk)} · Keluar ${uang(d.keluar)}") }
@@ -123,15 +197,19 @@ private fun IsiLaporan(hasil: HasilLaporan, laporan: Laporan, dompet: List<Saldo
 }
 
 @Composable
-private fun DaftarKategori(judul: String, daftar: List<TotalKategori>, total: Long, batas: Map<Long, Long>) {
+private fun DaftarKategori(judul: String, daftar: List<TotalKategori>, total: Long, batas: Map<Long, Long>, onBuka: (Long) -> Unit) {
     if (daftar.isEmpty()) return
     SubJudul(judul)
     if (daftar.size > 1) DonatPorsi(judul, daftar, total)
+    TeksRedup("Ketuk kategorinya untuk lihat transaksinya.")
     daftar.forEach { k ->
         val budget = batas[k.id]
         val lewat = budget != null && k.total > budget
         val gaya = gayaKategori(k.nama, k.id)
-        Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(
+            Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Lihat transaksinya") { onBuka(k.id) }.padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             IkonBulat(gaya.ikon, gaya.warna)
             Column(Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -205,4 +205,13 @@ class AturanTest {
         val muncul = (-10L..10L).filter { Cicilan.perluDiingatkan(tempo.plusDays(it), tempo) }
         assertEquals(listOf(-3L, -1L, 0L, 1L, 2L, 3L, 4L, 5L, 6L, 7L), muncul)
     }
+
+    @Test
+    fun `perkiraan mengikuti rata-rata per hari`() {
+        val des = Periode.yangMemuat(tgl("2026-12-01"), 1)
+        assertEquals(3_100_000L, des.perkiraan(1_000_000, des.awal, tgl("2026-12-10")))
+        assertEquals("baru dipakai tanggal 11", 2_100_000L, des.perkiraan(1_000_000, tgl("2026-12-11"), tgl("2026-12-20")))
+        assertEquals(listOf(null, 700_000L * 31 / 7), listOf(6, 7).map { des.perkiraan(700_000, des.awal, tgl("2026-12-0$it")) })
+        assertEquals("hari terakhir sudah pasti", null, des.perkiraan(1_000_000, des.awal, des.akhir))
+    }
 }

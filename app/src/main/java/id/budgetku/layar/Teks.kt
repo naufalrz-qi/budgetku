@@ -123,6 +123,7 @@ private val Periode.sebulanPenuh get() = awal.dayOfMonth == 1 && akhir == awal.p
 
 /** Untuk skala grafik: "1,5 jt" atau "250 rb". Angka pastinya selalu ditulis lengkap di tempat lain. */
 fun rupiahRingkas(nominal: Long): String {
+    if (nominal < 0) return "\u2212${rupiahRingkas(-nominal)}"
     val (pembagi, satuan) = when {
         nominal >= 1_000_000_000 -> 1_000_000_000L to " M"
         nominal >= 1_000_000 -> 1_000_000L to " jt"

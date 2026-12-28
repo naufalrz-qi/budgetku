@@ -38,7 +38,7 @@ import id.budgetku.data.Transaksi
 import id.budgetku.inti.Cicilan
 import java.time.LocalDate
 
-private val ARAH = listOf(ArahHutang.HUTANG to "Aku berhutang", ArahHutang.PIUTANG to "Dipinjam orang")
+val ARAH = listOf(ArahHutang.HUTANG to "Aku berhutang", ArahHutang.PIUTANG to "Dipinjam orang")
 
 @Composable
 fun LayarHutang(daftar: List<BarisHutang>, onTambah: (ArahHutang) -> Unit, onBuka: (Long) -> Unit) {

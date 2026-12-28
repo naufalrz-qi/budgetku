@@ -7,12 +7,20 @@ import id.budgetku.data.Hutang
 import id.budgetku.data.JenisDompet
 import id.budgetku.data.JenisTransaksi
 import id.budgetku.data.Kategori
+import id.budgetku.data.Laporan
+import id.budgetku.data.Pembanding
+import id.budgetku.data.PeriodeKini
+import id.budgetku.data.SifatKategori
+import id.budgetku.data.TotalHari
 import id.budgetku.data.TotalKategori
 import id.budgetku.data.Transaksi
 import id.budgetku.inti.GayaRencana
 import id.budgetku.inti.InputDitolak
 import id.budgetku.inti.Periode
+import id.budgetku.inti.Tanggungan
+import id.budgetku.inti.Temuan
 import java.time.LocalDate
+import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -188,5 +196,70 @@ class GrafikTest {
         assertEquals("Desember 2025", namaRentang(Periode(des, des.plusDays(30))))
         assertEquals("25 Nov", labelRentang(Periode(LocalDate.of(2025, 11, 25), LocalDate.of(2025, 12, 24))))
         assertEquals("Sen", labelRentang(Periode(des, des)))
+    }
+
+}
+
+class SorotanTest {
+    private val nov = Periode(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30))
+    private val des = Periode(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31))
+    private fun kategori(id: Long, nama: String, total: Long) = TotalKategori(id, nama, SifatKategori.HARIAN, total, 1)
+    private fun laporan(keluar: List<TotalKategori>, harian: List<TotalHari> = emptyList()) =
+        Laporan(0, keluar.sumOf { it.total }, 0, 0, 0, 0, emptyList(), keluar, harian, emptyList())
+
+    @Test
+    fun `beda kategori memuat yang baru, yang hilang, dan yang berubah`() {
+        val kini = listOf(kategori(1, "Makan", 500), kategori(2, "Baju", 300), kategori(3, "Pulsa", 100))
+        val lalu = listOf(kategori(1, "Makan", 300), kategori(3, "Pulsa", 100), kategori(4, "Obat", 250))
+        assertEquals(
+            listOf(BedaKategori(2, "Baju", 300), BedaKategori(4, "Obat", -250), BedaKategori(1, "Makan", 200)), bedaKategori(kini, lalu),
+        )
+    }
+
+    @Test
+    fun `belanja menumpuk termasuk hari yang kosong`() {
+        val isi = listOf(TotalHari("2026-12-01", 100), TotalHari("2026-12-03", 50))
+        assertEquals(listOf(100L, 100L, 150L, 150L), menumpuk(isi, des.awal, 4))
+    }
+
+    @Test
+    fun `petak wafel selalu seratus`() {
+        assertEquals(listOf(34, 33, 33), bagiPetak(listOf(1, 1, 1)))
+        assertEquals(listOf(50, 30, 20), bagiPetak(listOf(2_500_000, 1_500_000, 1_000_000)))
+        assertEquals(listOf(0, 0), bagiPetak(listOf(0, 0)))
+        val acak = Random(3)
+        repeat(500) { assertEquals(100, bagiPetak(List(acak.nextInt(1, 6)) { acak.nextLong(1, 50_000_000) }).sum()) }
+    }
+
+    @Test
+    fun `satu hari yang sangat boros tidak memucatkan hari lain`() {
+        val isi = listOf(20L, 5_000, 30, 20, 40).mapIndexed { i, n -> TotalHari("2026-12-0${i + 1}", n) }
+        assertEquals(listOf(1, 3, 2, 1, 3), tingkatBoros(isi, 4).values.toList())
+        assertEquals(listOf(3), tingkatBoros(isi.take(1), 4).values.toList())
+    }
+
+    @Test
+    fun `setoran bulanan memisahkan tiap hutang`() {
+        val hutang = listOf(Tanggungan(1, listOf(0 to 100L, 0 to 50L, 2 to 100L)), Tanggungan(2, listOf(1 to 70L)))
+        assertEquals(listOf(listOf(150L, 0L), listOf(0L, 70L), listOf(100L, 0L)), setoranBulanan(hutang, 3))
+    }
+
+    @Test
+    fun `sorotan hanya menulis yang datanya ada`() {
+        val harian = listOf(TotalHari("2026-12-04", 90_000), TotalHari("2026-12-05", 350_000))
+        val kini = PeriodeKini(
+            des, des.awal, LocalDate.of(2026, 12, 10), laporan(listOf(kategori(1, "Makan", 440_000)), harian),
+            Pembanding(nov, laporan(listOf(kategori(1, "Makan", 240_000))), nov, emptyList()),
+            perkiraan = 1_364_000, budgetHarian = 1_000_000, jatahRata = 100_000,
+        )
+        val isi = sorotan(kini).associate { it.judul to it.isi }
+        assertEquals("Rp200.000 lebih banyak dari November 2026.", isi["Pengeluaran"])
+        assertEquals("Makan, bertambah Rp200.000.", isi["Naik paling banyak"])
+        assertEquals("Sabtu, 5 Des, Rp350.000.", isi["Hari paling boros"])
+        assertEquals("9 dari 10 hari tidak lewat jatah rata-rata Rp100.000.", isi["Jatah harian"])
+        assertTrue(isi.getValue("Perkiraan").endsWith("sampai 31 Des, lebih Rp364.000 dari budget."))
+
+        val kosong = PeriodeKini(des, des.awal, des.awal, laporan(emptyList()), null, null, null, null)
+        assertEquals(emptyList<Temuan>(), sorotan(kosong))
     }
 }

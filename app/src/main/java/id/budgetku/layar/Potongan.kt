@@ -371,11 +371,11 @@ fun <T> Segmen(pilihan: List<Pair<T, String>>, dipilih: T, onPilih: (T) -> Unit,
                     .selectable(aktif, role = Role.RadioButton) { onPilih(nilai) }
                     .heightIn(min = 40.dp),
             ) {
-                Text(
+                TeksPas(
                     teks,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (aktif) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    if (aktif) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    Modifier.padding(horizontal = 6.dp),
+                    MaterialTheme.typography.titleSmall,
                 )
             }
         }

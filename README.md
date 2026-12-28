@@ -13,7 +13,7 @@ Status: **semua fitur versi 1.2 sudah ada**, tinggal diuji di HP.
 - **Budget** sebulan yang dibagi jadi jatah per hari, dengan peringatan sebelum lewat
 - **Rencana keuangan** konservatif, moderat, atau agresif: berapa uang yang harus siap sampai gajian, analisis kondisi keuangan, kapan tiap hutang lunas, target dana darurat, dan belanja mana yang perlu dikurangi. Usulannya masih bisa diatur sebelum diterapkan jadi budget
 - **Hutang dan pinjaman**, sekali bayar atau dicicil, dengan pengingat sekitar pukul 09.00
-- **Laporan** per hari, minggu, bulan, atau rentang tanggal, dengan grafik masuk dan keluar, belanja harian dibanding jatah, serta diagram lingkaran porsi tiap kategori
+- **Laporan** dalam tiga tab. Uang: per hari, minggu, bulan, atau rentang tanggal, dengan grafik masuk dan keluar, belanja harian dibanding jatah, kalender belanja, garis belanja yang menumpuk dibanding sebelumnya, porsi tiap kategori yang bisa diketuk untuk melihat transaksinya, dan kategori yang naik turun. Hutang: seberapa banyak yang sudah dibayar, setoran tiap bulan, dan kapan sisanya habis. Analisis: sorotan bulan ini, ke mana uangnya pergi, sisa uang tiap bulan, dan kesehatan keuangan
 - **Backup** jadi satu file terkunci password, dan pulihkan di HP baru
 - **Kunci** PIN dan sidik jari, kode pemulihan yang bisa disalin, disimpan jadi file `.txt`, atau dibagikan, serta tombol untuk menyembunyikan semua nominal
 

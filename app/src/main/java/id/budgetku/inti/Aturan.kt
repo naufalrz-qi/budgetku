@@ -136,6 +136,15 @@ data class Periode(val awal: LocalDate, val akhir: LocalDate) {
     fun bulanKe(hari: LocalDate, tanggalGajian: Int): Int =
         ChronoUnit.MONTHS.between(YearMonth.from(awal), YearMonth.from(yangMemuat(hari, tanggalGajian).awal)).toInt().coerceAtLeast(0)
 
+    /**
+     * Pengeluaran sampai akhir periode kalau rata-rata per harinya tetap sama.
+     * Dibulatkan ke ribuan, karena memang hanya perkiraan. null di minggu pertama, karena satu belanja besar saja sudah membuatnya meleset jauh, dan di hari terakhir.
+     */
+    fun perkiraan(terpakai: Long, sejak: LocalDate, hari: LocalDate): Long? {
+        val lewat = ChronoUnit.DAYS.between(sejak, hari).toInt() + 1
+        return if (lewat < 7 || hari >= akhir) null else (terpakai * sisaHari(sejak) / lewat + 500) / 1_000 * 1_000
+    }
+
     /** Bagian [nominal] untuk hari-hari dari [sejak] sampai akhir periode. */
     fun porsi(nominal: Long, sejak: LocalDate): Long = nominal * sisaHari(sejak) / sisaHari(awal)
 

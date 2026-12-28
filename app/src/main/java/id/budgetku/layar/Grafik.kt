@@ -254,14 +254,15 @@ fun KunciWarna(warna: Color, teks: String, putus: Boolean = false) {
     }
 }
 
-/** Bagian yang sama di kedua grafik: garis bantu dengan angkanya di kanan, label di bawah, dan ketukan. */
+/** Bagian yang sama di semua grafik berskala: garis bantu dengan angkanya di kanan, label di bawah, dan ketukan. Garis nolnya di tengah kalau [terendah] kurang dari 0. */
 @Composable
-private fun Bidang(
+fun Bidang(
     terbesar: Long,
     petak: Int,
     label: Map<Int, String>,
     keterangan: String,
     onKetuk: (Int) -> Unit,
+    terendah: Long = 0,
     gambar: DrawScope.(lebarPetak: Float, y: (Long) -> Float) -> Unit,
 ) {
     val garis = MaterialTheme.colorScheme.outlineVariant
@@ -269,8 +270,9 @@ private fun Bidang(
     val gaya = MaterialTheme.typography.labelMedium
     val pengukur = rememberTextMeasurer(cacheSize = 16)
     val tertutup = LocalSensor.current
-    val puncak = puncakSkala(terbesar)
-    val skala = listOf(0, puncak / 2, puncak).map { it to pengukur.measure(if (tertutup) "" else rupiahRingkas(it), gaya) }
+    val puncak = puncakSkala(maxOf(terbesar, -terendah))
+    val bawahnya = if (terendah < 0) -puncak else 0
+    val skala = listOf(bawahnya, (bawahnya + puncak) / 2, puncak).map { it to pengukur.measure(if (tertutup) "" else rupiahRingkas(it), gaya) }
     val bawah = label.mapValues { pengukur.measure(it.value, gaya, maxLines = 1) }
     val sela = if (tertutup) 0.dp else with(LocalDensity.current) { skala.maxOf { it.second.size.width }.toDp() } + 8.dp
     val ketuk by rememberUpdatedState(onKetuk)
@@ -287,7 +289,7 @@ private fun Bidang(
         val kanan = size.width - sela.toPx()
         val tinggiTeks = skala.first().second.size.height
         val dasar = size.height - tinggiTeks - 8.dp.toPx()
-        val y = { nominal: Long -> dasar - (dasar - tinggiTeks / 2f) * nominal / puncak }
+        val y = { nominal: Long -> dasar - (dasar - tinggiTeks / 2f) * (nominal - bawahnya) / (puncak - bawahnya) }
         skala.forEach { (nominal, teks) ->
             drawLine(garis, Offset(0f, y(nominal)), Offset(kanan, y(nominal)), 1.dp.toPx())
             drawText(teks, warnaTeks, Offset(size.width - teks.size.width, y(nominal) - tinggiTeks / 2f))
@@ -302,12 +304,13 @@ private fun Bidang(
     }
 }
 
-/** Ujung atasnya bulat, bawahnya rata dengan garis dasar. Nominal kecil tetap kelihatan sebagai garis tipis. */
-private fun DrawScope.batang(x: Float, lebar: Float, nominal: Long, y: (Long) -> Float, warna: Color) {
-    if (nominal <= 0) return
-    val dasar = y(0)
-    val atas = minOf(y(nominal), dasar - 2.dp.toPx())
+/** Ujungnya bulat, dan sisi yang menempel di garis nol rata. Nominal kecil tetap kelihatan sebagai garis tipis. */
+fun DrawScope.batang(x: Float, lebar: Float, nominal: Long, y: (Long) -> Float, warna: Color) {
+    if (nominal == 0L) return
+    val nol = y(0)
+    val tinggi = maxOf(kotlin.math.abs(y(nominal) - nol), 2.dp.toPx())
     val bulat = CornerRadius(minOf(4.dp.toPx(), lebar / 2))
-    val kotak = Rect(Offset(x, atas), Size(lebar, dasar - atas))
-    drawPath(Path().apply { addRoundRect(RoundRect(kotak, topLeft = bulat, topRight = bulat)) }, warna)
+    val kotak = Rect(Offset(x, if (nominal > 0) nol - tinggi else nol), Size(lebar, tinggi))
+    val bentuk = if (nominal > 0) RoundRect(kotak, topLeft = bulat, topRight = bulat) else RoundRect(kotak, bottomLeft = bulat, bottomRight = bulat)
+    drawPath(Path().apply { addRoundRect(bentuk) }, warna)
 }

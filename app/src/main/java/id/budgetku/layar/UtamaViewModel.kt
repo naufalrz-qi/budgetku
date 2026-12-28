@@ -22,6 +22,7 @@ import id.budgetku.data.SifatKategori
 import id.budgetku.data.TingkatAlert
 import id.budgetku.data.Transaksi
 import id.budgetku.inti.InputDitolak
+import id.budgetku.inti.Periode
 import id.budgetku.inti.Rupiah
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -56,6 +57,9 @@ sealed interface Tempat {
     data object FormHutang : Tempat
     data class Dompet(val id: Long) : Tempat
     data class RincianHutang(val id: Long) : Tempat
+
+    /** Isi satu baris kategori di Laporan. [dompetId] null berarti semua dompet. */
+    data class IsiKategori(val id: Long, val rentang: Periode, val dompetId: Long?) : Tempat
 }
 
 val TAB = listOf(Tempat.Beranda, Tempat.Transaksi, Tempat.Hutang, Tempat.Laporan)
@@ -87,8 +91,8 @@ sealed interface Lembar {
     data class FormKategori(val kategori: Kategori?, val arah: ArahKategori) : Lembar
 }
 
-/** Tabel yang memengaruhi angka di Beranda dan Rencana. */
-private val TABEL_HITUNGAN = arrayOf("dompet", "transaksi", "kategori", "budget", "hutang", "jadwal_hutang", "pengaturan")
+/** Tabel yang memengaruhi angka di Beranda, Rencana, dan Laporan. */
+val TABEL_HITUNGAN = arrayOf("dompet", "transaksi", "kategori", "budget", "hutang", "jadwal_hutang", "pengaturan")
 
 /** Satu baris di daftar hutang. [berikut] null berarti sudah lunas. */
 data class BarisHutang(val ringkas: HutangRingkas, val berikut: JadwalBerikut?)
@@ -191,6 +195,11 @@ class UtamaViewModel(private val db: BudgetkuDatabase, private val buku: BukuKas
         dompetId: Long? = null,
     ): Flow<List<Transaksi>> =
         db.transaksiDao().pantau(cari.trim(), jenis, dompetId, batas).map { daftar -> daftar.map { it.transaksi } }
+
+    /** Tidak dibatasi jumlahnya, supaya totalnya sama dengan yang tertulis di Laporan. */
+    fun isiKategori(k: Tempat.IsiKategori): Flow<List<Transaksi>> = db.transaksiDao().pantau(
+        dompetId = k.dompetId, batas = Int.MAX_VALUE, kategoriId = k.id, awal = k.rentang.awal.toString(), akhir = k.rentang.akhir.toString(),
+    ).map { daftar -> daftar.map { it.transaksi } }
 
     fun sampah(): Flow<List<Transaksi>> = db.transaksiDao().pantauDihapus()
 

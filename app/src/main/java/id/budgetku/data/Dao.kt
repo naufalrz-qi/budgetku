@@ -171,7 +171,10 @@ interface TransaksiDao {
     @Query("DELETE FROM transaksi WHERE dihapus_utc < :batasUtc")
     suspend fun buangPermanen(batasUtc: Long): Int
 
-    /** @param cari kosong berarti semua. Mencocokkan kategori, catatan, dompet, nama orang, dan nominal. */
+    /**
+     * @param cari kosong berarti semua. Mencocokkan kategori, catatan, dompet, nama orang, dan nominal.
+     * @param awal bawaannya, bersama [akhir], memuat semua tanggal.
+     */
     @Query(
         """
         SELECT t.*, d.nama AS nama_dompet, tujuan.nama AS nama_tujuan, k.nama AS nama_kategori, h.pihak AS pihak
@@ -183,6 +186,8 @@ interface TransaksiDao {
         WHERE t.dihapus_utc IS NULL
             AND t.jenis IN (:jenis)
             AND (:dompetId IS NULL OR t.dompet_id = :dompetId OR t.dompet_tujuan_id = :dompetId)
+            AND (:kategoriId IS NULL OR t.kategori_id = :kategoriId)
+            AND t.tanggal_lokal BETWEEN :awal AND :akhir
             AND (:cari = ''
                 OR instr(lower(d.nama || ' ' || COALESCE(tujuan.nama, '') || ' ' || COALESCE(k.nama, '') || ' '
                     || COALESCE(h.pihak, '') || ' ' || t.catatan), lower(:cari)) > 0
@@ -196,6 +201,9 @@ interface TransaksiDao {
         jenis: List<JenisTransaksi> = JenisTransaksi.entries,
         dompetId: Long? = null,
         batas: Int = 200,
+        kategoriId: Long? = null,
+        awal: String = "0000-01-01",
+        akhir: String = "9999-12-31",
     ): Flow<List<BarisTransaksi>>
 
     /** Transaksi milik hutang yang ikut terhapus tidak muncul di sini, karena dipulihkan lewat hutangnya. */

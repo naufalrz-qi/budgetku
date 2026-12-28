@@ -99,7 +99,7 @@ private fun HarusDisiapkan(k: Kesiapan, lengkap: Boolean) {
 }
 
 @Composable
-private fun SatuTemuan(t: Temuan) {
+fun SatuTemuan(t: Temuan) {
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -112,6 +112,7 @@ private fun SatuTemuan(t: Temuan) {
         Column(Modifier.weight(1f)) {
             TeksNominal(t.judul)
             TeksRedup(sensor(t.isi))
+            t.ukuran?.let { MeteranBatas(it, t.tingkat, Modifier.padding(top = 8.dp)) }
         }
     }
 }
@@ -193,4 +194,4 @@ private fun PenyesuaianBelanja(usulan: UsulanRencana, bahan: BahanRencana, nama:
 
 /** Untuk kalimat yang nominalnya sudah terlanjur ditulis di luar layar. */
 @Composable
-private fun sensor(teks: String): String = if (LocalSensor.current) tutupNominal(teks) else teks
+fun sensor(teks: String): String = if (LocalSensor.current) tutupNominal(teks) else teks

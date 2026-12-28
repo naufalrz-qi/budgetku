@@ -243,15 +243,23 @@ private fun Halaman(
             val laporan = viewModel { LaporanViewModel(db, buku) }
             val pilihan by laporan.pilihan.collectAsStateWithLifecycle()
             val hasil by laporan.hasil.collectAsStateWithLifecycle()
+            val pantauan by laporan.pantauan.collectAsStateWithLifecycle()
             LayarLaporan(
-                pilihan, hasil, saldo,
+                pilihan, hasil, pantauan, saldo,
                 onRentang = laporan::pilihRentang,
                 onMundur = { laporan.mundur() },
                 onMaju = { laporan.maju() },
                 onAwal = laporan::pilihAwal,
                 onAkhir = laporan::pilihAkhir,
                 onDompet = laporan::pilihDompet,
+                onKategori = { id, rentang, dompetId -> utama.buka(Tempat.IsiKategori(id, rentang, dompetId)) },
+                onHutang = { utama.buka(Tempat.RincianHutang(it)) },
+                onRencana = { utama.buka(Tempat.Rencana) },
             )
+        }
+        is Tempat.IsiKategori -> {
+            val transaksi by remember { utama.isiKategori(tempat) }.collectAsStateWithLifecycle(null)
+            LayarIsiKategori(tempat, transaksi, nama, utama::kembali, utama::lihat)
         }
         Tempat.Catat -> {
             val isi by catat.isi.collectAsStateWithLifecycle()

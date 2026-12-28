@@ -11,6 +11,7 @@ import id.budgetku.inti.GayaRencana
 import id.budgetku.inti.InputDitolak
 import id.budgetku.inti.Kebiasaan
 import id.budgetku.inti.Kesiapan
+import id.budgetku.inti.Periode
 import id.budgetku.inti.Rencana
 import id.budgetku.inti.Tanggungan
 import java.time.LocalDate
@@ -457,6 +458,26 @@ class BukuKasTest {
     }
 
     @Test
+    fun isiKategoriSamaDenganAngkaDiLaporan() = runBlocking {
+        val awal = hariIni.minusDays(4)
+        keluar(10_000, tanggal = awal)
+        keluar(20_000)
+        buku.hapus(keluar(5_000))
+        keluar(7_000, tanggal = awal.minusDays(1)) // Di luar rentang.
+        keluar(1_500_000, kategori = sewa)
+        buku.catat(Catatan(KELUAR, 3_000, tunai, hariIni, kategoriId = makan))
+
+        listOf(null, bank, tunai, digital).forEach { dompet ->
+            val diLaporan = buku.laporan(awal, hariIni, dompet).keluarPerKategori.find { it.id == makan }
+            val isi = db.transaksiDao()
+                .pantau(dompetId = dompet, kategoriId = makan, awal = awal.toString(), akhir = hariIni.toString()).first()
+            assertEquals(diLaporan?.total ?: 0, isi.sumOf { it.transaksi.nominal })
+            assertEquals(diLaporan?.kali ?: 0, isi.size)
+        }
+        assertEquals("tanpa saringan tetap semuanya", 5, daftar().size)
+    }
+
+    @Test
     fun arusTiapRentangSamaDenganLaporannya() = runBlocking {
         val lalu = hariIni.minusMonths(1)
         buku.catat(Catatan(MASUK, 4_000_000, bank, lalu, kategoriId = gaji))
@@ -508,5 +529,49 @@ class BukuKasTest {
         DataAwal.isi(db, denganContoh = false, kini = 0, hariIni = hariIni.toString())
         val id = buku.catat(Catatan(MUTASI, 10_000, bank, hariIni, dompetTujuanId = tunai, biayaAdmin = 2_500))
         assertEquals(admin, db.transaksiDao().biayaAdmin(id)!!.kategoriId)
+    }
+
+    @Test
+    fun pembandingHanyaSampaiHariYangSama() = runBlocking {
+        val lalu = hariIni.minusMonths(1) // 5 November
+        keluar(100_000, tanggal = lalu)
+        keluar(40_000, tanggal = lalu.plusDays(1))
+        keluar(30_000)
+        val (nov, des) = buku.periode(lalu) to buku.periode(hariIni)
+        val p = buku.pembanding(des, nov)!!
+        assertEquals(Periode(nov.awal, lalu), p.rentang)
+        assertEquals(100_000L, p.laporan.keluar)
+        assertEquals("garisnya tetap sebulan penuh", 140_000L, p.keluarPerHari.sumOf { it.total })
+        assertNull("dompet ini tidak dipakai", buku.pembanding(des, nov, tunai))
+
+        kini = kini.plusMonths(1)
+        assertEquals("Desember sudah selesai", nov, buku.pembanding(des, nov)!!.rentang)
+        db.pengaturanDao().simpan(Pengaturan(KunciAtur.MULAI_PAKAI, "2026-11-02"))
+        assertNull("November belum tercatat penuh", buku.pembanding(des, nov))
+    }
+
+    @Test
+    fun pantauanMemuatHutangDanPerkiraan() = runBlocking {
+        val kosong = buku.pantauan()
+        assertEquals(listOf(kosong.kini.periode), kosong.mendatang)
+        assertNull(kosong.kini.perkiraan)
+
+        buku.simpanBudget(SetelanBudget(3_100_000, 1))
+        val raka = buku.catatHutang(HutangBaru(ArahHutang.HUTANG, "Raka", 600_000, null, LocalDate.of(2026, 12, 20), kali = 3))
+        val sinta = buku.catatHutang(HutangBaru(ArahHutang.PIUTANG, "Sinta", 900_000, null, LocalDate.of(2027, 4, 20)))
+        buku.bayarHutang(sinta, 100_000, bank)
+        kini = kini.plusDays(5) // 10 Desember
+        keluar(1_000_000)
+        val p = buku.pantauan()
+        assertEquals(listOf(raka), p.hutang.getValue(ArahHutang.HUTANG).map { it.ringkas.hutang.id })
+        val piutang = p.hutang.getValue(ArahHutang.PIUTANG).single()
+        assertEquals(800_000L, piutang.ringkas.sisa)
+        assertEquals(Tanggungan(sinta, listOf(4 to 800_000L), sudahSetor = true), piutang.jadwal)
+        assertEquals(listOf("2026-12-01", "2027-04-01"), listOf(p.mendatang.first(), p.mendatang.last()).map { it.awal.toString() })
+        assertEquals(5, p.mendatang.size)
+        assertEquals(listOf<Long?>(3_100_000, 3_100_000, 100_000), p.kini.run { listOf(perkiraan, budgetHarian, jatahRata) })
+        assertEquals(6, p.arus.size)
+        assertEquals(p.kini.laporan.selisih, p.arus.last().selisih)
+        assertEquals("piutang tidak ikut rencana", listOf(raka), p.bahan.hutang.map { it.hutangId })
     }
 }

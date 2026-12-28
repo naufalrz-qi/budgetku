@@ -6,6 +6,8 @@ import id.budgetku.data.Arus
 import id.budgetku.data.BudgetkuDatabase
 import id.budgetku.data.BukuKas
 import id.budgetku.data.Laporan
+import id.budgetku.data.Pantauan
+import id.budgetku.data.Pembanding
 import id.budgetku.inti.InputDitolak
 import id.budgetku.inti.Periode
 import java.time.DayOfWeek
@@ -17,6 +19,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 
@@ -45,6 +49,10 @@ data class HasilLaporan(
     val arus: List<Arus> = emptyList(),
     /** Hanya terisi untuk semua dompet, karena budget tidak dibagi per dompet. */
     val jatahRata: Long? = null,
+    /** Jatah rata-rata untuk seluruh rentang, dihitung sendiri supaya tidak berkurang karena pembulatan. */
+    val jatahTotal: Long? = null,
+    /** Minggu atau bulan sebelumnya. null juga kalau catatannya belum penuh. */
+    val lalu: Pembanding? = null,
     val pesan: String? = null,
 )
 
@@ -60,11 +68,17 @@ class LaporanViewModel(db: BudgetkuDatabase, private val buku: BukuKas) : ViewMo
         .mapLatest(::hitung)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Untuk tab Hutang dan Analisis. */
+    val pantauan: StateFlow<Pantauan?> = db.invalidationTracker.createFlow(*TABEL_HITUNGAN).conflate()
+        .map { buku.pantauan() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private suspend fun hitung(p: PilihanLaporan): HasilLaporan {
         val (awal, akhir) = rentang(p, p.hari)
         return try {
             val laporan = buku.laporan(awal, akhir, p.dompetId)
             val batas = if (p.rentang == Rentang.BULAN && p.dompetId == null) buku.batasKategori(p.hari) else emptyMap()
+            val hari = Periode(awal, akhir).sisaHari(awal)
             val deret = mutableListOf(Periode(awal, akhir))
             if (p.rentang != Rentang.TANGGAL) {
                 repeat(if (p.rentang == Rentang.HARI) 6 else 5) { deret.add(0, rentang(p, deret.first().awal.minusDays(1))) }
@@ -73,6 +87,11 @@ class LaporanViewModel(db: BudgetkuDatabase, private val buku: BukuKas) : ViewMo
                 p, awal, akhir, laporan, batas.filterValues { it > 0 },
                 arus = if (deret.size > 1) buku.arus(deret, p.dompetId) else emptyList(),
                 jatahRata = if (p.dompetId == null) buku.jatahRata(akhir)?.takeIf { it > 0 } else null,
+                jatahTotal = if (p.dompetId == null) buku.jatahRata(akhir, hari)?.takeIf { it > 0 } else null,
+                // Sehari dibanding kemarin terlalu naik turun untuk disimpulkan.
+                lalu = if (p.rentang == Rentang.MINGGU || p.rentang == Rentang.BULAN) {
+                    buku.pembanding(Periode(awal, akhir), deret[deret.size - 2], p.dompetId)
+                } else null,
             )
         } catch (galat: InputDitolak) {
             HasilLaporan(p, awal, akhir, null, pesan = galat.message)

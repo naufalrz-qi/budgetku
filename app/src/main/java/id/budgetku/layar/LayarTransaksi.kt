@@ -84,7 +84,25 @@ fun LayarTransaksi(
     }
 }
 
-/** Dikelompokkan per hari, terbaru di atas. Dipakai di layar Transaksi dan di halaman satu dompet. */
+/** Transaksi di balik satu baris kategori di Laporan. */
+@Composable
+fun LayarIsiKategori(tempat: Tempat.IsiKategori, transaksi: List<Transaksi>?, nama: Nama, onKembali: () -> Unit, onLihat: (Long) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        BarJudul(nama.kategori[tempat.id]?.nama.orEmpty(), onKembali)
+        if (transaksi == null) return@Column
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+            item {
+                val dompet = tempat.dompetId?.let { " · ${nama.namaDompet(it)}" }.orEmpty()
+                AngkaBesar(namaRentang(tempat.rentang) + dompet, transaksi.sumOf { it.nominal })
+                // Bisa kosong kalau transaksi terakhirnya baru dihapus atau dipindah ke kategori lain dari halaman ini.
+                TeksRedup(if (transaksi.isEmpty()) "Sudah tidak ada transaksi di sini." else "${transaksi.size} transaksi", Modifier.padding(top = 4.dp))
+            }
+            daftarTransaksi(transaksi, batas = Int.MAX_VALUE, nama, onLihat, onMuatLagi = {})
+        }
+    }
+}
+
+/** Dikelompokkan per hari, terbaru di atas. Dipakai di layar Transaksi, halaman satu dompet, dan isi kategori. */
 fun LazyListScope.daftarTransaksi(
     daftar: List<Transaksi>,
     batas: Int,

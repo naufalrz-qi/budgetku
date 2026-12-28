@@ -17,6 +17,7 @@ import id.budgetku.inti.tolakJika
 import id.budgetku.inti.wajibLebihDariNol
 import java.time.LocalDate
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 
 /** Isi formulir catat. [jenis] hanya boleh MASUK, KELUAR, atau MUTASI. */
 data class Catatan(
@@ -141,6 +142,47 @@ data class Laporan(
 ) {
     val selisih get() = masuk - keluar
 }
+
+/** Rentang sebelumnya, untuk dibandingkan dengan yang sedang dilihat. */
+data class Pembanding(
+    /** Kalau yang dilihat belum selesai, ini hanya sampai hari yang sama, supaya perbandingannya adil. */
+    val rentang: Periode,
+    /** Isi [rentang]. */
+    val laporan: Laporan,
+    /** Rentang sebelumnya sampai akhir, karena garisnya di grafik digambar sampai ujung. */
+    val penuh: Periode,
+    /** Isi [penuh]. */
+    val keluarPerHari: List<TotalHari>,
+)
+
+/** Satu hutang atau piutang yang belum lunas dan sisa jadwalnya. */
+data class HutangBerjalan(val ringkas: HutangRingkas, val jadwal: Tanggungan)
+
+/** Yang sudah terjadi di periode sekarang, untuk semua dompet. */
+data class PeriodeKini(
+    val periode: Periode,
+    /** Hari pertama yang dihitung, lihat [Periode.sejak]. */
+    val sejak: LocalDate,
+    val hariIni: LocalDate,
+    val laporan: Laporan,
+    val lalu: Pembanding?,
+    /** Belanja harian di akhir periode kalau polanya tetap sama, lihat [Periode.perkiraan]. */
+    val perkiraan: Long?,
+    // Keduanya null kalau budget belum pernah diisi.
+    val budgetHarian: Long?,
+    val jatahRata: Long?,
+)
+
+/** Isi tab Hutang dan Analisis di Laporan. Selalu tentang hari ini, jadi tidak ikut rentang yang dipilih di tab Uang. */
+data class Pantauan(
+    val kini: PeriodeKini,
+    val bahan: BahanRencana,
+    /** Beberapa periode terakhir, yang sekarang paling akhir. */
+    val arus: List<Arus>,
+    val hutang: Map<ArahHutang, List<HutangBerjalan>>,
+    /** Dari periode sekarang sampai jatuh tempo yang paling jauh. Urutannya sama dengan nomor bulan di [Tanggungan.jatuh]. */
+    val mendatang: List<Periode>,
+)
 
 /**
  * Satu-satunya pintu untuk mengubah data. Tiap fungsi dibungkus satu database transaction:
@@ -647,10 +689,10 @@ class BukuKas(
             JadwalBerikut(h.hutang, LocalDate.parse(jadwal[ke].jatuhTempo), sisa[ke])
         }.sortedBy { it.tempo }
 
-    /** Hutang sendiri yang belum lunas, jatuh tempo terdekat lebih dulu. */
-    private suspend fun hitungTanggungan(periode: Periode): List<Tanggungan> {
+    /** Yang belum lunas, jatuh tempo terdekat lebih dulu. */
+    private suspend fun hitungTanggungan(periode: Periode, arah: ArahHutang = ArahHutang.HUTANG): List<Tanggungan> {
         val gajian = db.pengaturanDao().ambil(KunciAtur.TANGGAL_GAJIAN)?.toInt() ?: 1
-        return db.hutangDao().semua().filter { it.hutang.arah == ArahHutang.HUTANG && it.sisa > 0 }.map { h ->
+        return db.hutangDao().semua().filter { it.hutang.arah == arah && it.sisa > 0 }.map { h ->
             val jadwal = db.hutangDao().jadwal(h.hutang.id)
             val sisa = Cicilan.sisaTiapJadwal(jadwal.map { it.nominal }, h.dibayar)
             Tanggungan(
@@ -658,7 +700,7 @@ class BukuKas(
                 jatuh = jadwal.mapIndexed { ke, j -> periode.bulanKe(LocalDate.parse(j.jatuhTempo), gajian) to sisa[ke] }
                     .filter { it.second > 0 },
                 sudahSetor = db.transaksiDao().milikHutang(h.hutang.id)
-                    .any { it.jenis == jenisBayar(ArahHutang.HUTANG) && it.tanggalLokal >= periode.awal.toString() },
+                    .any { it.jenis == jenisBayar(arah) && it.tanggalLokal >= periode.awal.toString() },
             )
         }.sortedBy { it.jatuh.first().first }
     }
@@ -723,10 +765,10 @@ class BukuKas(
         }
     }
 
-    /** Jatah belanja harian kalau dibagi rata sebulan penuh. null berarti budgetnya belum diisi. */
-    suspend fun jatahRata(hari: LocalDate): Long? = db.withReadTransaction {
+    /** Jatah belanja untuk [kali] hari kalau dibagi rata sebulan penuh. null berarti budgetnya belum diisi. */
+    suspend fun jatahRata(hari: LocalDate, kali: Int = 1): Long? = db.withReadTransaction {
         bacaBudget(hari)?.let { (periode, b) ->
-            if (b.jatahTetap > 0) b.jatahTetap else (b.total - budgetTetap(b)) / periode.sisaHari(periode.awal)
+            if (b.jatahTetap > 0) b.jatahTetap * kali else (b.total - budgetTetap(b)) * kali / periode.sisaHari(periode.awal)
         }
     }
 
@@ -753,6 +795,46 @@ class BukuKas(
         }
     }
 
+    /** null kalau aplikasi belum dipakai sejak awal [lalu], karena catatannya tidak penuh dan perbandingannya jadi menyesatkan. */
+    suspend fun pembanding(kini: Periode, lalu: Periode, dompetId: Long? = null): Pembanding? = db.withReadTransaction {
+        val mulaiPakai = db.pengaturanDao().ambil(KunciAtur.MULAI_PAKAI)?.let(LocalDate::parse) ?: hariIni
+        if (lalu.awal < mulaiPakai) return@withReadTransaction null
+        val hariYangSama = lalu.awal.plusDays(ChronoUnit.DAYS.between(kini.awal, hariIni))
+        val sampai = if (hariIni < kini.akhir) minOf(lalu.akhir, hariYangSama) else lalu.akhir
+        Pembanding(
+            rentang = Periode(lalu.awal, sampai),
+            laporan = laporan(lalu.awal, sampai, dompetId),
+            penuh = lalu,
+            keluarPerHari = db.transaksiDao().totalPerHari(lalu.awal.toString(), lalu.akhir.toString(), dompetId),
+        ).takeIf { it.laporan.keluar > 0 || it.keluarPerHari.isNotEmpty() }
+    }
+
+    suspend fun pantauan(): Pantauan = db.withReadTransaction {
+        val gajian = db.pengaturanDao().ambil(KunciAtur.TANGGAL_GAJIAN)?.toInt() ?: 1
+        val periode = Periode.yangMemuat(hariIni, gajian)
+        val terakhir = generateSequence(periode) { Periode.yangMemuat(it.awal.minusDays(1), gajian) }.take(PERIODE_ARUS).toList().asReversed()
+        val ringkas = db.hutangDao().semua().associateBy { it.hutang.id }
+        val hutang = ArahHutang.entries.associateWith { arah ->
+            hitungTanggungan(periode, arah).map { HutangBerjalan(ringkas.getValue(it.hutangId), it) }
+        }
+        val terjauh = hutang.values.flatten().maxOfOrNull { it.jadwal.jatuh.last().first } ?: 0
+        val sejak = mulaiHitung(periode)
+        Pantauan(
+            kini = PeriodeKini(
+                periode, sejak, hariIni,
+                laporan = laporan(periode.awal, periode.akhir),
+                lalu = pembanding(periode, terakhir[terakhir.size - 2]),
+                perkiraan = periode.perkiraan(db.transaksiDao().keluarHarian(sejak.toString(), hariIni.toString()), sejak, hariIni),
+                budgetHarian = bacaBudget()?.let { (p, b) -> hitungJatah(p, b).budgetHarian },
+                jatahRata = jatahRata(hariIni),
+            ),
+            bahan = bahanRencana(),
+            arus = arus(terakhir),
+            hutang = hutang,
+            mendatang = generateSequence(periode) { Periode.yangMemuat(it.akhir.plusDays(1), gajian) }.take(terjauh + 1).toList(),
+        )
+    }
+
     private suspend fun log(aksi: String, tabel: String? = null, id: Long? = null) =
         db.logDao().tambah(LogAktivitas(waktuUtc = kiniUtc, aksi = aksi, tabel = tabel, dataId = id))
 
@@ -764,6 +846,7 @@ class BukuKas(
         private const val JARAK_BACKUP = 7L
 
         private const val PERIODE_RATA = 3
+        private const val PERIODE_ARUS = 6
         private val BISA_DICATAT = setOf(JenisTransaksi.MASUK, JenisTransaksi.KELUAR, JenisTransaksi.MUTASI)
     }
 }
